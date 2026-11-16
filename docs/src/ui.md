@@ -22,6 +22,14 @@ Its fields are private and read through accessors such as `dataset()` and
 undo step, and moves to a new revision, so autosave and the close guard see
 every edit. `batch` groups several changes into one undo step.
 
+Methods write to the dataset only through a `Change` (`change.rs`), which adds,
+removes, and updates records and logs each write, with the records it touched,
+in the step's `Patch`. Undo replays the patch backwards and redo forwards, so a
+step costs the records it changed, not a copy of the project: a review
+decision holds one annotation before and after, a fifty-move drag folds into
+one such pair, and removing a label holds the annotations it took, restored in
+place in one pass.
+
 The methods are grouped by file under `src/state/`:
 
 - `labels.rs`: create, rename, recolor, and remove labels
@@ -31,6 +39,7 @@ The methods are grouped by file under `src/state/`:
 - `review.rs`: review states, the review queue and its filter, and applying
   model suggestions
 - `classifications.rs`: tag whole images with labels
+- `change.rs`: the only writer of the dataset, and the patches undo replays
 - `history.rs`: the undo stack and edit coalescing for drags and typing
 - `index.rs`: per-media annotations, per-label counts, and the review queue's
   length, built in one pass and cached until the revision or the review filter

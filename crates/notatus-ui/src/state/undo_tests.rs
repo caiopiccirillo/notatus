@@ -286,3 +286,61 @@ fn a_batch_is_one_step_and_an_empty_batch_leaves_no_step() {
     });
     assert_eq!(state.redo_description(), Some("Create label"));
 }
+
+#[test]
+fn undo_history_grows_with_what_changed_not_with_the_project() {
+    // A project of 20,000 annotations, opened as it would be from disk.
+    let mut dataset = Dataset::new("large");
+    let car = dataset.add_label("car");
+    let asset = dataset.add_asset(
+        notatus_core::AssetRecord::new_image(notatus_core::AssetLocation::local("a.jpg"), 100, 100)
+            .unwrap(),
+    );
+    for index in 0..20_000 {
+        dataset.add_annotation(AnnotationRecord::new_human(
+            asset,
+            car,
+            AnnotationGeometry::Bbox(
+                BoundingBox::from_xywh((index % 80) as f64, 1.0, 5.0, 5.0).unwrap(),
+            ),
+            None,
+        ));
+    }
+    let mut state = UiState::from_dataset(dataset).unwrap();
+    let ids: Vec<_> = state
+        .dataset
+        .annotations
+        .iter()
+        .take(100)
+        .map(|annotation| annotation.id)
+        .collect();
+
+    // A review pass: one decision per shape.
+    for id in &ids {
+        state
+            .set_annotation_review_state(*id, ReviewState::Accepted)
+            .unwrap();
+    }
+    // Each step holds the annotation before and after, nothing else.
+    assert_eq!(state.history.records(), 2 * ids.len());
+
+    // A drag of fifty moves is one step holding the box before and after.
+    for x in 0..50 {
+        state
+            .update_annotation_bbox(
+                ids[0],
+                BoundingBox::from_xywh(x as f64, 2.0, 5.0, 5.0).unwrap(),
+            )
+            .unwrap();
+    }
+    state.break_history_coalescing();
+    assert_eq!(state.history.records(), 2 * ids.len() + 2);
+
+    // Removing the label takes every annotation with it, in one step that
+    // holds them all, and undoing it brings them back in place.
+    let before = state.dataset.clone();
+    state.remove_label(car).unwrap();
+    assert!(state.dataset.annotations.is_empty());
+    state.undo();
+    assert_eq!(state.dataset, before);
+}

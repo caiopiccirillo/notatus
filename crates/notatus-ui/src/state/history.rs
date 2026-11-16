@@ -1,10 +1,15 @@
-//! Snapshot-based undo history for [`crate::UiState`].
+//! Undo history for [`crate::UiState`].
 //!
-//! Every recorded entry holds the dataset and selection as they were before a
-//! change. Continuous edits (dragging a box, typing a name) share a coalescing
-//! key so they collapse into a single undo step.
+//! Each step holds the [`Patch`] of what one change did to the dataset, the
+//! selection, and the revision on the other side of it: before the change
+//! while the step waits to be undone, after it while it waits to be redone.
+//! Steps hold only the records a change touched, never the whole dataset.
+//! Continuous edits (dragging a box, typing a name) share a coalescing key so
+//! they collapse into a single undo step.
 
+use super::change::Patch;
 use notatus_core::{AnnotationId, AssetId, Dataset, LabelId};
+use std::collections::VecDeque;
 
 const HISTORY_LIMIT: usize = 200;
 
@@ -24,48 +29,60 @@ pub(crate) struct Selection {
     pub(crate) label: Option<LabelId>,
 }
 
+/// One undoable change.
 #[derive(Clone, Debug)]
-pub(crate) struct Snapshot {
-    pub(crate) dataset: Dataset,
+pub(crate) struct Step {
+    pub(crate) patch: Patch,
+    pub(crate) description: &'static str,
+    /// The selection on the side of the change this step returns to.
     pub(crate) selection: Selection,
+    /// The revision on the side of the change this step returns to.
     pub(crate) revision: u64,
 }
 
-#[derive(Clone, Debug)]
-struct Entry {
-    snapshot: Snapshot,
-    description: &'static str,
+impl Step {
+    /// A step for a change about to start from `selection` and `revision`.
+    pub(crate) fn new(description: &'static str, selection: Selection, revision: u64) -> Self {
+        Self {
+            patch: Patch::default(),
+            description,
+            selection,
+            revision,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct History {
-    undo: Vec<Entry>,
-    redo: Vec<Entry>,
+    undo: VecDeque<Step>,
+    redo: Vec<Step>,
     coalesce: Option<CoalesceKey>,
 }
 
 impl History {
-    /// Whether a change with `key` folds into the previous entry, so no new
-    /// snapshot is needed.
-    pub(crate) fn coalesces(&self, key: Option<CoalesceKey>) -> bool {
-        key.is_some() && key == self.coalesce && !self.undo.is_empty()
+    /// The patch a change with `key` writes to: the last step's while the
+    /// change continues its coalescing run, or else a new step's, made by
+    /// `start`.
+    pub(crate) fn patch_for(
+        &mut self,
+        key: Option<CoalesceKey>,
+        start: impl FnOnce() -> Step,
+    ) -> &mut Patch {
+        let continues = key.is_some() && key == self.coalesce && !self.undo.is_empty();
+        if !continues {
+            self.push(start());
+            self.coalesce = key;
+        }
+        &mut self.undo.back_mut().expect("a step was just pushed").patch
     }
 
-    /// Records the state before a change.
-    pub(crate) fn record(
-        &mut self,
-        snapshot: Snapshot,
-        description: &'static str,
-        key: Option<CoalesceKey>,
-    ) {
-        self.coalesce = key;
+    /// Adds a finished step, such as a batch's, dropping what was undone.
+    pub(crate) fn push(&mut self, step: Step) {
+        self.coalesce = None;
         self.redo.clear();
-        self.undo.push(Entry {
-            snapshot,
-            description,
-        });
+        self.undo.push_back(step);
         if self.undo.len() > HISTORY_LIMIT {
-            self.undo.remove(0);
+            self.undo.pop_front();
         }
     }
 
@@ -74,32 +91,61 @@ impl History {
         self.coalesce = None;
     }
 
-    pub(crate) fn undo(&mut self, current: Snapshot) -> Option<(Snapshot, &'static str)> {
-        let entry = self.undo.pop()?;
-        self.coalesce = None;
-        self.redo.push(Entry {
-            snapshot: current,
-            description: entry.description,
-        });
-        Some((entry.snapshot, entry.description))
+    /// Reverses the last step on `dataset`. Returns the selection and
+    /// revision to go back to, and the step's description; `current` is the
+    /// selection and revision to come back to on redo.
+    pub(crate) fn undo(
+        &mut self,
+        dataset: &mut Dataset,
+        current: (Selection, u64),
+    ) -> Option<(Selection, u64, &'static str)> {
+        let step = self.undo.pop_back()?;
+        step.patch.undo(dataset);
+        let step = self.swap_side(step, current);
+        let back = (step.0, step.1, step.2.description);
+        self.redo.push(step.2);
+        Some(back)
     }
 
-    pub(crate) fn redo(&mut self, current: Snapshot) -> Option<(Snapshot, &'static str)> {
-        let entry = self.redo.pop()?;
+    /// Replays the last undone step on `dataset`, like [`Self::undo`].
+    pub(crate) fn redo(
+        &mut self,
+        dataset: &mut Dataset,
+        current: (Selection, u64),
+    ) -> Option<(Selection, u64, &'static str)> {
+        let step = self.redo.pop()?;
+        step.patch.redo(dataset);
+        let step = self.swap_side(step, current);
+        let back = (step.0, step.1, step.2.description);
+        self.undo.push_back(step.2);
+        Some(back)
+    }
+
+    /// Gives `step` the selection and revision of the side just left, and
+    /// returns those of the side to restore.
+    fn swap_side(&mut self, mut step: Step, current: (Selection, u64)) -> (Selection, u64, Step) {
         self.coalesce = None;
-        self.undo.push(Entry {
-            snapshot: current,
-            description: entry.description,
-        });
-        Some((entry.snapshot, entry.description))
+        let target = (step.selection, step.revision);
+        (step.selection, step.revision) = current;
+        (target.0, target.1, step)
     }
 
     pub(crate) fn undo_description(&self) -> Option<&'static str> {
-        self.undo.last().map(|entry| entry.description)
+        self.undo.back().map(|step| step.description)
     }
 
     pub(crate) fn redo_description(&self) -> Option<&'static str> {
-        self.redo.last().map(|entry| entry.description)
+        self.redo.last().map(|step| step.description)
+    }
+
+    /// How many records all steps hold together.
+    #[cfg(test)]
+    pub(crate) fn records(&self) -> usize {
+        self.undo
+            .iter()
+            .chain(&self.redo)
+            .map(|step| step.patch.records())
+            .sum()
     }
 }
 
@@ -107,36 +153,38 @@ impl History {
 mod tests {
     use super::*;
 
-    fn snapshot(revision: u64) -> Snapshot {
-        Snapshot {
-            dataset: Dataset::new("demo"),
-            selection: Selection::default(),
-            revision,
-        }
+    fn step(revision: u64) -> Step {
+        Step::new("Draw box", Selection::default(), revision)
     }
 
     #[test]
     fn coalesces_only_matching_keys() {
         let mut history = History::default();
         let key = Some(CoalesceKey::ProjectName);
-        assert!(!history.coalesces(key));
+        history.patch_for(key, || step(0));
+        history.patch_for(key, || step(1));
+        assert_eq!(history.undo.len(), 1);
 
-        history.record(snapshot(0), "Rename project", key);
-        assert!(history.coalesces(key));
-        assert!(!history.coalesces(None));
+        history.patch_for(None, || step(2));
+        assert_eq!(history.undo.len(), 2);
 
+        history.patch_for(key, || step(3));
         history.break_coalescing();
-        assert!(!history.coalesces(key));
+        history.patch_for(key, || step(4));
+        assert_eq!(history.undo.len(), 4);
     }
 
     #[test]
     fn new_change_clears_redo() {
         let mut history = History::default();
-        history.record(snapshot(0), "Draw box", None);
-        history.undo(snapshot(1)).unwrap();
+        let mut dataset = Dataset::new("demo");
+        history.patch_for(None, || step(0));
+        history
+            .undo(&mut dataset, (Selection::default(), 1))
+            .unwrap();
         assert_eq!(history.redo_description(), Some("Draw box"));
 
-        history.record(snapshot(0), "Create label", None);
+        history.patch_for(None, || step(1));
         assert_eq!(history.redo_description(), None);
     }
 
@@ -144,9 +192,9 @@ mod tests {
     fn caps_history_length() {
         let mut history = History::default();
         for revision in 0..(HISTORY_LIMIT as u64 + 10) {
-            history.record(snapshot(revision), "Draw box", None);
+            history.patch_for(None, || step(revision));
         }
         assert_eq!(history.undo.len(), HISTORY_LIMIT);
-        assert_eq!(history.undo[0].snapshot.revision, 10);
+        assert_eq!(history.undo[0].revision, 10);
     }
 }
