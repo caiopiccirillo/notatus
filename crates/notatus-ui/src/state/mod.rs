@@ -14,6 +14,8 @@ mod media;
 mod review;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod undo_tests;
 
 pub use error::UiMutationError;
 pub use history::CoalesceKey;
