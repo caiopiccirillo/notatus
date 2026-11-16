@@ -55,10 +55,12 @@ impl UiState {
 
         let index = self.annotation_index(annotation_id)?;
         if self.dataset.annotations[index].label_id != label_id {
-            self.begin_change("Change annotation label", None);
-            let annotation = &mut self.dataset.annotations[index];
-            annotation.label_id = label_id;
-            annotation.record_human_edit();
+            self.change("Change annotation label", None, |change| {
+                change.update(index, |annotation: &mut AnnotationRecord| {
+                    annotation.label_id = label_id;
+                    annotation.record_human_edit();
+                })
+            });
         }
         self.selected_annotation = Some(annotation_id);
         self.selected_asset = Some(self.dataset.annotations[index].asset_id);
@@ -89,13 +91,16 @@ impl UiState {
 
         let geometry = AnnotationGeometry::Bbox(bbox);
         if self.dataset.annotations[annotation_index].geometry != geometry {
-            self.begin_change(
+            self.change(
                 "Edit annotation",
                 Some(CoalesceKey::AnnotationGeometry(annotation_id)),
+                |change| {
+                    change.update(annotation_index, |annotation: &mut AnnotationRecord| {
+                        annotation.geometry = geometry;
+                        annotation.record_human_edit();
+                    })
+                },
             );
-            let annotation = &mut self.dataset.annotations[annotation_index];
-            annotation.geometry = geometry;
-            annotation.record_human_edit();
         }
         self.selected_annotation = Some(annotation_id);
         self.selected_asset = Some(asset_id);
@@ -109,8 +114,8 @@ impl UiState {
         annotation_id: AnnotationId,
     ) -> Result<(), UiMutationError> {
         let index = self.annotation_index(annotation_id)?;
-        self.begin_change("Delete annotation", None);
-        let annotation = self.dataset.annotations.remove(index);
+        let annotation: AnnotationRecord =
+            self.change("Delete annotation", None, |change| change.remove(index));
         if self.selected_annotation == Some(annotation_id) {
             self.selected_annotation = None;
         }
@@ -169,8 +174,7 @@ impl UiState {
             user_id,
         );
         let annotation_id = annotation.id;
-        self.begin_change("Draw box", None);
-        self.dataset.add_annotation(annotation);
+        self.change("Draw box", None, |change| change.push(annotation));
         self.selected_annotation = None;
         self.selected_label = Some(label_id);
         tracing::info!(%annotation_id, asset_id = %asset_id, label_id = %label_id, "human bbox annotation created");
@@ -201,8 +205,7 @@ impl UiState {
             user_id,
         );
         let annotation_id = annotation.id;
-        self.begin_change("Draw polygon", None);
-        self.dataset.add_annotation(annotation);
+        self.change("Draw polygon", None, |change| change.push(annotation));
         self.selected_annotation = None;
         self.selected_label = Some(label_id);
         tracing::info!(%annotation_id, asset_id = %asset_id, label_id = %label_id, "human polygon annotation created");

@@ -51,8 +51,11 @@ impl UiState {
             ReviewState::Accepted => "Accept annotation",
             ReviewState::Rejected => "Reject annotation",
         };
-        self.begin_change(description, None);
-        self.dataset.annotations[index].set_review_state(review_state);
+        self.change(description, None, |change| {
+            change.update(index, |annotation: &mut AnnotationRecord| {
+                annotation.set_review_state(review_state)
+            })
+        });
         Ok(())
     }
 
@@ -210,17 +213,18 @@ impl UiState {
             return Ok(summary);
         }
 
-        self.begin_change("Add model suggestions", None);
-        self.dataset
-            .annotations
-            .retain(|annotation| !is_untouched_suggestion(annotation));
+        self.change("Add model suggestions", None, |change| {
+            change.retain(|annotation: &AnnotationRecord| !is_untouched_suggestion(annotation));
+            for annotation in usable {
+                change.push(annotation);
+            }
+        });
         if self
             .selected_annotation
             .is_some_and(|id| self.annotation_index(id).is_err())
         {
             self.selected_annotation = None;
         }
-        self.dataset.annotations.extend(usable);
         Ok(summary)
     }
 }

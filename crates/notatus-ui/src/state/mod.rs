@@ -5,6 +5,7 @@
 //! validates it, records an undo step, and marks the project dirty.
 
 mod annotations;
+mod change;
 mod classifications;
 mod error;
 mod history;
@@ -22,6 +23,7 @@ pub use history::CoalesceKey;
 pub use index::DatasetIndex;
 pub use review::{ModelPredictionSummary, ReviewFilter};
 
+use change::Change;
 use history::{History, Selection, Snapshot};
 use index::CachedIndex;
 use notatus_core::{AnnotationId, AssetId, Dataset, LabelId};
@@ -140,8 +142,22 @@ impl UiState {
         self.revision
     }
 
+    /// Applies `edit` to the dataset as one undoable change, or as part of
+    /// the current coalescing run or batch, and moves to a fresh revision.
+    /// Call once validation has passed; every dataset write goes through here.
+    fn change<R>(
+        &mut self,
+        description: &'static str,
+        key: Option<CoalesceKey>,
+        edit: impl FnOnce(&mut Change<'_>) -> R,
+    ) -> R {
+        self.begin_change(description, key);
+        edit(&mut Change {
+            dataset: &mut self.dataset,
+        })
+    }
+
     /// Records the current state for undo and moves to a fresh revision.
-    /// Call after validation succeeds and right before mutating the dataset.
     fn begin_change(&mut self, description: &'static str, key: Option<CoalesceKey>) {
         if self.batch_depth == 0 && !self.history.coalesces(key) {
             let snapshot = self.snapshot();
@@ -260,8 +276,9 @@ impl UiState {
         }
 
         tracing::debug!(name, "renaming project");
-        self.begin_change("Rename project", Some(CoalesceKey::ProjectName));
-        self.dataset.rename_project(name);
+        self.change("Rename project", Some(CoalesceKey::ProjectName), |change| {
+            change.rename_project(name)
+        });
         Ok(())
     }
 }
