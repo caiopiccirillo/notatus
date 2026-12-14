@@ -165,7 +165,7 @@ impl NotatusWindow {
                                     .child(format!("{:.0}%", options.fill_opacity * 100.0)),
                             ),
                         )
-                        .child(Slider::new(&slider)),
+                        .child(Slider::new(&slider).accessibility_label("Fill")),
                 );
                 for toggle in ViewToggle::ALL {
                     let view = view.clone();
@@ -173,6 +173,7 @@ impl NotatusWindow {
                         row().child(div().text_sm().child(toggle.title())).child(
                             Switch::new(SharedString::from(format!("view-{toggle:?}")))
                                 .small()
+                                .accessibility_label(toggle.title())
                                 .checked(toggle.get(&options))
                                 .on_change(move |_, _, cx| {
                                     let _ = view.update(cx, |notatus, cx| {

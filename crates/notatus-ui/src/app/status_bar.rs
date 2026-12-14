@@ -6,7 +6,7 @@ use crate::app::helpers::plural;
 use crate::app::model_run::ModelProgress;
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
-use gpui::{Action, IntoElement, Window, div, px};
+use gpui::{Action, IntoElement, Role, Window, div, px};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::progress::Progress;
 use gpui_component::status_bar::StatusBar;
@@ -30,7 +30,13 @@ impl NotatusWindow {
                 .gap_2()
         };
         let left = side().when_some(self.status_message.clone(), |side, message| {
-            side.child(div().id("status-message").truncate().child(message))
+            side.child(
+                div()
+                    .id("status-message")
+                    .role(Role::Status)
+                    .truncate()
+                    .child(message),
+            )
         });
         let right = side()
             .justify_end()
@@ -46,6 +52,7 @@ impl NotatusWindow {
                         .small()
                         .ghost()
                         .label(format!("{percent}%"))
+                        .accessibility_label(format!("Zoom {percent}%"))
                         .tooltip_with_action("Fit image", &FitCanvas, Some(actions::CONTEXT))
                         .on_click(|_, window, cx| {
                             window.dispatch_action(FitCanvas.boxed_clone(), cx)
@@ -95,6 +102,7 @@ impl NotatusWindow {
                     .child(progress)
                     .child(progress_bar(
                         "media-progress-bar",
+                        "Media done",
                         self.state.index().done_media,
                         self.state.dataset().assets.len(),
                     )),
@@ -174,13 +182,16 @@ fn action_button<A: Action>(
 }
 
 /// How much of `total` is done, as a short bar.
-fn progress_bar(id: &'static str, done: usize, total: usize) -> Progress {
+fn progress_bar(id: &'static str, name: &'static str, done: usize, total: usize) -> Progress {
     let fraction = if total == 0 {
         0.0
     } else {
         done as f32 / total as f32
     };
-    Progress::new(id).w(px(96.0)).value(fraction * 100.0)
+    Progress::new(id)
+        .accessibility_label(name)
+        .w(px(96.0))
+        .value(fraction * 100.0)
 }
 
 /// How many of an export's images are copied.
@@ -194,6 +205,7 @@ fn export_progress(progress: ExportProgress) -> impl IntoElement {
         .child(format!("Exporting {}/{}", progress.done, progress.total))
         .child(progress_bar(
             "export-progress-bar",
+            "Images exported",
             progress.done,
             progress.total,
         ))
@@ -216,6 +228,7 @@ fn model_progress(progress: ModelProgress) -> impl IntoElement {
         ))
         .child(progress_bar(
             "model-progress-bar",
+            "Media the model has run on",
             progress.done,
             progress.total,
         ))

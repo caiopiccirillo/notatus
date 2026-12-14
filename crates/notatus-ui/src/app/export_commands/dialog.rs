@@ -160,6 +160,7 @@ fn export_dialog_content(
                 )
                 .child(
                     Switch::new("export-finished-only")
+                        .accessibility_label("Only media marked done")
                         .checked(summary.options.finished_only)
                         .on_click(move |_, _, cx| {
                             let _ = view

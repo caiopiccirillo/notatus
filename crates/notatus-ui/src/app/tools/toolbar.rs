@@ -6,7 +6,7 @@ use crate::AnnotationTool;
 use crate::app::actions::{self, FitCanvas, RunModel};
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
-use gpui::{Action as _, Context, IntoElement, Pixels, div, px};
+use gpui::{Action as _, Context, IntoElement, Pixels, Role, div, px};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::separator::Separator;
 use gpui_component::toolbar::{Toolbar, ToolbarGroup};
@@ -35,7 +35,13 @@ impl NotatusWindow {
                 ),
             )
             .content(separator())
-            .content(self.label_picker())
+            .content(
+                div()
+                    .id("label-picker")
+                    .role(Role::Group)
+                    .aria_label("Label")
+                    .child(self.label_picker()),
+            )
             .content(separator())
             .content(self.view_options_button(cx))
             .child(

@@ -1,9 +1,11 @@
 use crate::AnnotationTool;
-use crate::app::helpers::{canvas_message, model_confidence_label};
+use crate::app::helpers::{
+    annotation_count_label, asset_display_name, canvas_message, model_confidence_label,
+};
 use crate::app::window::NotatusWindow;
 use crate::app::{DEFAULT_LABEL_COLOR, SharedImageLayout};
 use gpui::prelude::*;
-use gpui::{Context, IntoElement, ObjectFit, SharedString, div, img};
+use gpui::{Context, IntoElement, ObjectFit, Role, SharedString, div, img};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use notatus_core::{AnnotationRecord, AssetLocation, AssetRecord, ReviewState};
@@ -247,6 +249,12 @@ fn interactive_image_canvas(args: InteractiveImageCanvas<'_>) -> impl IntoElemen
 
     let canvas = div()
         .id("image-canvas")
+        .role(Role::Canvas)
+        .aria_label(format!(
+            "{}, {}",
+            asset_display_name(asset),
+            annotation_count_label(annotations.len())
+        ))
         .size_full()
         .when_some(canvas_cursor, |canvas, cursor| canvas.cursor(cursor))
         .relative()

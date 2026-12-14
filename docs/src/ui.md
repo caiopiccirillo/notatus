@@ -145,6 +145,9 @@ returns to the canvas. A and D (or
 Left and Right) step through media, W and S (or Up and Down) through the
 annotations on the current one.
 
+Every control has a name for screen readers: its label, or for an icon button
+its tooltip. A test fails when one is added without.
+
 Modifier shortcuts are bound with gpui's `secondary` modifier, which is Cmd on
 macOS and Ctrl elsewhere; these docs write them with Ctrl.
 
