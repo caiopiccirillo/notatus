@@ -25,7 +25,7 @@ pub(in crate::app) fn canvas_tool_definitions() -> [CanvasToolDefinition; 3] {
             tool: AnnotationTool::DrawPolygon,
             id: "tool-draw-polygon",
             label: "Polygon",
-            tooltip: "Click to add points, double-click to close the shape",
+            tooltip: "Click to add points, then Enter, the first point, or a double-click to close",
             action: &crate::app::actions::PolygonTool,
             icon: gpui_kit_assets::IconName::Pentagon,
         },

@@ -1,5 +1,5 @@
 use super::hit_test::{BboxHitTarget, hit_test_bbox_edit_target};
-use super::layout::screen_to_image;
+use super::layout::{image_point_to_screen, screen_to_image};
 use super::overlay::AnnotationOverlay;
 use crate::AnnotationTool;
 use crate::app::SharedImageLayout;
@@ -8,7 +8,8 @@ use crate::app::tools::{BboxEditMode, cursor_for_edit_mode, cursor_for_resize_ha
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, Window,
+    App, Bounds, Context, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent,
+    Window,
 };
 use gpui_component::WindowExt as _;
 use gpui_component::notification::Notification;
@@ -289,80 +290,66 @@ fn attach_draw_polygon_interactions(
         .on_mouse_down(
             gpui::MouseButton::Left,
             move |event: &MouseDownEvent, window, cx| {
-                let layout = layout_down.borrow();
-                let Some(layout) = *layout else {
+                let Some(layout) = *layout_down.borrow() else {
                     return;
                 };
-
-                let mut invalid_polygon = None;
                 let _ = view_down.update(cx, |notatus, cx| {
                     let Some(asset) = notatus.selected_asset().cloned() else {
                         return;
                     };
-                    let image_pos = screen_to_image(layout.image_bounds, event.position, &asset);
-
+                    let closing = notatus.closes_polygon(event.position, layout.image_bounds);
                     if event.click_count >= 2 {
-                        if notatus.tools.polygon_point_count() >= 3 {
-                            match notatus.tools.finish_polygon() {
-                                Some(polygon) => {
-                                    // A label made on the fly undoes with its shape.
-                                    let result = notatus.state.batch("Draw polygon", |state| {
-                                        let (label_id, _) = drawing_label(state);
-                                        state.add_human_polygon(asset.id, label_id, polygon, None)
-                                    });
-                                    match result {
-                                        Ok(_) => {
-                                            notatus.status_message =
-                                                Some("Created segmentation polygon".into());
-                                        }
-                                        Err(error) => {
-                                            notatus.status_message = Some(error.to_string());
-                                            invalid_polygon = Some(error.to_string());
-                                        }
-                                    }
-                                }
-                                None => {
-                                    invalid_polygon = Some(
-                                        "Polygon needs at least three valid points".to_string(),
-                                    );
-                                    notatus.status_message = invalid_polygon.clone();
-                                }
-                            }
-                        } else {
-                            notatus.fit_canvas_to_view(cx);
+                        match notatus.tools.polygon_point_count() {
+                            // The click that closed the shape was the first
+                            // half of this double-click.
+                            0 if notatus.tools.polygon_closed_by_click => {}
+                            0 | 1 => notatus.fit_canvas_to_view(cx),
+                            2 => {}
+                            _ => notatus.finish_polygon(window, cx),
                         }
+                    } else if closing {
+                        notatus.finish_polygon(window, cx);
                     } else {
+                        let image_pos =
+                            screen_to_image(layout.image_bounds, event.position, &asset);
                         notatus.tools.add_polygon_point(image_pos);
                     }
+                    notatus.tools.polygon_closed_by_click = closing;
                     cx.notify();
                 });
-
-                if let Some(message) = invalid_polygon {
-                    window.push_notification(
-                        Notification::warning(message).title("Invalid polygon"),
-                        cx,
-                    );
-                }
             },
         )
         .on_mouse_move(move |event: &MouseMoveEvent, _window, cx| {
-            let layout = layout_move.borrow();
-            let Some(layout) = *layout else {
+            let Some(layout) = *layout_move.borrow() else {
                 return;
             };
-
             let _ = view_move.update(cx, |notatus, cx| {
-                if notatus.tools.draw_polygon.is_none() {
+                let closing = notatus.closes_polygon(event.position, layout.image_bounds);
+                let Some(asset) = notatus.selected_asset().cloned() else {
                     return;
-                }
-                if let Some(asset) = notatus.selected_asset().cloned() {
-                    let image_pos = screen_to_image(layout.image_bounds, event.position, &asset);
-                    notatus.tools.update_polygon_cursor(image_pos);
-                    cx.notify();
-                }
+                };
+                let Some(drawing) = &notatus.tools.draw_polygon else {
+                    notatus.set_canvas_cursor(None, cx);
+                    return;
+                };
+                // Over the first point, the outline snaps shut to show what
+                // a click does there.
+                let image_pos = match drawing.points.first() {
+                    Some(first) if closing => *first,
+                    _ => screen_to_image(layout.image_bounds, event.position, &asset),
+                };
+                notatus.tools.update_polygon_cursor(image_pos);
+                notatus.set_canvas_cursor(closing.then_some(gpui::CursorStyle::PointingHand), cx);
+                cx.notify();
             });
         })
 }
+
+/// Points a polygon needs before it can close.
+const MIN_POLYGON_POINTS: usize = 3;
+
+/// How near the first point, in screen pixels, a click closes the polygon.
+const CLOSE_POLYGON_SCREEN_PX: f64 = 8.0;
 
 fn attach_select_interactions(
     canvas: gpui::Stateful<gpui::Div>,
@@ -619,6 +606,62 @@ fn apply_canvas_zoom(
 }
 
 impl NotatusWindow {
+    /// Whether a click at `position` lands on the first point of a polygon
+    /// that has enough points to close.
+    fn closes_polygon(&self, position: Point<Pixels>, image_bounds: Bounds<Pixels>) -> bool {
+        let (Some(drawing), Some(asset)) = (&self.tools.draw_polygon, self.selected_asset()) else {
+            return false;
+        };
+        if drawing.points.len() < MIN_POLYGON_POINTS {
+            return false;
+        }
+        let (x, y) = drawing.points[0];
+        let first = image_point_to_screen(
+            image_bounds,
+            f64::from(asset.dimensions.width),
+            f64::from(asset.dimensions.height),
+            x,
+            y,
+        );
+        (position - first).magnitude() <= CLOSE_POLYGON_SCREEN_PX
+    }
+
+    /// Turns the points placed so far into a polygon annotation. With too few
+    /// for a shape, says so and leaves them to be added to.
+    pub(in crate::app) fn finish_polygon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(asset_id) = self.state.selected_asset() else {
+            return;
+        };
+        if self.tools.polygon_point_count() < MIN_POLYGON_POINTS {
+            self.status_message = Some("A polygon needs at least three points".to_string());
+            cx.notify();
+            return;
+        }
+        let result = match self.tools.finish_polygon() {
+            // A label made on the fly undoes with its shape.
+            Some(polygon) => self
+                .state
+                .batch("Draw polygon", |state| {
+                    let (label_id, _) = drawing_label(state);
+                    state.add_human_polygon(asset_id, label_id, polygon, None)
+                })
+                .map_err(|error| error.to_string()),
+            None => Err("Polygon needs at least three valid points".to_string()),
+        };
+        self.canvas_cursor = None;
+        self.status_message = Some(match result {
+            Ok(_) => "Created segmentation polygon".to_string(),
+            Err(message) => {
+                window.push_notification(
+                    Notification::warning(message.clone()).title("Invalid polygon"),
+                    cx,
+                );
+                message
+            }
+        });
+        cx.notify();
+    }
+
     pub(in crate::app) fn set_canvas_cursor(
         &mut self,
         cursor: Option<gpui::CursorStyle>,

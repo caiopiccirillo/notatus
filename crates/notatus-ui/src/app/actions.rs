@@ -37,6 +37,8 @@ actions!(
         SelectTool,
         BoxTool,
         PolygonTool,
+        /// Close the polygon being drawn.
+        FinishPolygon,
         NextMedia,
         PreviousMedia,
         NextPendingMedia,
@@ -131,6 +133,7 @@ pub(super) fn bind_keys(cx: &mut App) {
         binding(cx, "shift-tab", PreviousAnnotation, canvas),
         binding(cx, "backspace", DeleteSelection, canvas),
         binding(cx, "delete", DeleteSelection, canvas),
+        binding(cx, "enter", FinishPolygon, canvas),
         binding(cx, "escape", Cancel, canvas),
         binding(cx, "f", FitCanvas, canvas),
         binding(cx, "secondary-0", FitCanvas, global),
@@ -314,6 +317,14 @@ impl NotatusWindow {
             }))
             .on_action(cx.listener(|this, _: &Cancel, _, cx| {
                 this.cancel(cx);
+            }))
+            .on_action(cx.listener(|this, _: &FinishPolygon, window, cx| {
+                if this.tools.draw_polygon.is_some() {
+                    this.finish_polygon(window, cx);
+                } else {
+                    // Enter presses the focused button, if there is one.
+                    cx.propagate();
+                }
             }))
             .on_action(cx.listener(|this, _: &FitCanvas, _, cx| {
                 this.fit_canvas_to_view(cx);

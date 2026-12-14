@@ -193,7 +193,8 @@ live in the app layer, and completed changes go through `UiState`.
 
 - Box (B) draws on empty space and moves or resizes existing boxes; Alt always
   draws. Drags shorter than four screen pixels are treated as clicks.
-- Polygon (P) adds a point per click and closes the shape on double-click.
+- Polygon (P) adds a point per click. Enter, a click on the first point, or a
+  double-click closes the shape; Backspace takes back the last point.
 - Select (V) selects, moves, and resizes without drawing, and pans on empty
   space.
 - The scroll wheel zooms around the pointer, up to 32 times the fit-to-view

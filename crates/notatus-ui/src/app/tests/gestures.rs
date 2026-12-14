@@ -3,8 +3,8 @@
 use super::support::open_test_window;
 use crate::AnnotationTool;
 use crate::app::window::NotatusWindow;
-use gpui::{Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, px};
-use notatus_core::BoundingBox;
+use gpui::{Modifiers, MouseButton, MouseDownEvent, Pixels, TestAppContext, VisualTestContext, px};
+use notatus_core::{AnnotationGeometry, BoundingBox};
 
 struct Canvas {
     cx: VisualTestContext,
@@ -216,4 +216,81 @@ fn zoom_is_measured_against_the_image_pixels(cx: &mut TestAppContext) {
 
     assert!((pixels_per_image_pixel(&mut canvas) - 1.0).abs() < 0.001);
     assert_eq!(percent(&mut canvas), Some(100));
+}
+
+impl Canvas {
+    fn click(&mut self, at: (f64, f64)) {
+        let at = self.screen(at);
+        self.cx.simulate_mouse_move(at, None, Modifiers::none());
+        self.cx.simulate_click(at, Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    /// Points in each polygon.
+    fn polygons(&mut self) -> Vec<usize> {
+        self.view.update(&mut self.cx, |notatus, _| {
+            notatus
+                .state
+                .dataset()
+                .annotations
+                .iter()
+                .filter_map(|annotation| match &annotation.geometry {
+                    AnnotationGeometry::Polygon(polygon) => Some(polygon.points.len()),
+                    _ => None,
+                })
+                .collect()
+        })
+    }
+
+    fn is_drawing_polygon(&mut self) -> bool {
+        self.view.update(&mut self.cx, |notatus, _| {
+            notatus.tools.draw_polygon.is_some()
+        })
+    }
+}
+
+#[gpui::test]
+fn enter_closes_a_polygon(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawPolygon);
+    canvas.click((20.0, 20.0));
+    canvas.click((60.0, 20.0));
+
+    canvas.cx.simulate_keystrokes("enter");
+    assert!(
+        canvas.is_drawing_polygon(),
+        "two points are not a shape yet"
+    );
+
+    canvas.click((60.0, 60.0));
+    canvas.cx.simulate_keystrokes("enter");
+
+    assert_eq!(canvas.polygons(), [3]);
+    assert!(!canvas.is_drawing_polygon());
+}
+
+#[gpui::test]
+fn clicking_the_first_point_closes_a_polygon(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawPolygon);
+    canvas.view.update(&mut canvas.cx, |notatus, _| {
+        notatus.tools.viewport.zoom = 0.9;
+    });
+    canvas.click((20.0, 20.0));
+    canvas.click((60.0, 20.0));
+    canvas.click((60.0, 60.0));
+    canvas.click((20.2, 20.2));
+
+    assert_eq!(canvas.polygons(), [3], "the closing click adds no point");
+
+    // The rest of a double-click there must not fit the image.
+    let first = canvas.screen((20.0, 20.0));
+    canvas.cx.simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position: first,
+        modifiers: Modifiers::none(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    canvas.view.update(&mut canvas.cx, |notatus, _| {
+        assert_eq!(notatus.tools.viewport.zoom, 0.9);
+    });
 }
