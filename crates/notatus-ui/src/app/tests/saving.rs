@@ -277,3 +277,47 @@ fn a_failed_save_stops_creating_another_project(cx: &mut TestAppContext) {
     assert!(!cx.did_prompt_for_new_path());
     view.read_with(cx, |notatus, _| assert!(notatus.state.is_dirty()));
 }
+
+#[gpui::test]
+fn saving_from_the_unsaved_question_then_closes(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("kept");
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    VisualTestContext::from_window(window.into(), cx).simulate_close();
+    cx.run_until_parked();
+
+    // Enter takes the recommended answer, which keeps the work.
+    cx.simulate_keystrokes(window.into(), "enter");
+    cx.run_until_parked();
+    assert!(cx.did_prompt_for_new_path());
+    cx.simulate_new_path_selection(|_| Some(target.clone()));
+    cx.run_until_parked();
+
+    assert_eq!(saved_label_count(&target), 1);
+    assert!(cx.windows().is_empty(), "closes once saved");
+}
+
+#[gpui::test]
+fn cancelling_the_save_picker_keeps_the_project(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    VisualTestContext::from_window(window.into(), cx).simulate_close();
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes(window.into(), "enter");
+    cx.run_until_parked();
+    cx.simulate_new_path_selection(|_| None);
+    cx.run_until_parked();
+
+    assert_eq!(cx.windows().len(), 1);
+    view.read_with(cx, |notatus, _| assert!(notatus.state.is_dirty()));
+}

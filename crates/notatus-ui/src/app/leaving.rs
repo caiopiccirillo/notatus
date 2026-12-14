@@ -5,12 +5,16 @@
 //! same way. Pending changes in a project folder are saved first, and a
 //! project that was never saved to a folder asks before it is discarded.
 
-use crate::app::project_commands::{prompt_for_new_project, prompt_for_open_project};
+use crate::app::project_commands::{
+    prompt_for_new_project, prompt_for_open_project, save_project_then,
+};
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
-use gpui::{Context, ParentElement as _, Window};
+use gpui::prelude::*;
+use gpui::{Context, Window, div};
 use gpui_component::WindowExt as _;
-use gpui_component::dialog::DialogButtonProps;
+use gpui_component::button::{Button, ButtonVariants as _};
+use gpui_component::dialog::{DialogAction, DialogButtonProps, DialogClose, DialogFooter};
 
 /// Why the project is being left, and so what comes next.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,24 +74,40 @@ impl NotatusWindow {
         });
     }
 
+    /// Asks what to do with a project that has no folder to save to.
     fn confirm_discard(&mut self, leave: Leave, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.weak_entity();
         window.open_alert_dialog(cx, move |dialog, _, _| {
-            let view = view.clone();
-            dialog
-                .confirm()
-                .title("Leave without saving?")
+            let save_view = view.clone();
+            let discard_view = view.clone();
+            // Discard sits apart from the other two, away from the answer
+            // most people want.
+            let footer = DialogFooter::new()
+                .child(Button::new("leave-discard").label("Don't save").on_click(
+                    move |_, window, cx| {
+                        window.close_dialog(cx);
+                        let _ = discard_view.update(cx, |notatus, cx| notatus.go_on_to(leave, cx));
+                    },
+                ))
+                .child(div().flex_1())
+                // Both fill their parent, so each needs one that fits it.
                 .child(
-                    "This project has never been saved to a folder, so leaving it \
-                     discards it. Use Save as to keep it.",
+                    div()
+                        .flex_none()
+                        .child(DialogClose::new().trigger(|button| button.label("Cancel"))),
                 )
-                .button_props(
-                    DialogButtonProps::default()
-                        .ok_text(leave.discard_text())
-                        .cancel_text("Cancel"),
-                )
-                .on_ok(move |_, _, cx| {
-                    let _ = view.update(cx, |notatus, cx| notatus.go_on_to(leave, cx));
+                .child(
+                    div().flex_none().child(
+                        DialogAction::new()
+                            .child(Button::new("leave-save").primary().label("Save as…")),
+                    ),
+                );
+            dialog
+                .title("Save this project first?")
+                .child("It has never been saved to a folder, so its changes would be lost.")
+                .footer(footer)
+                .on_ok(move |_, window, cx| {
+                    save_project_then(save_view.clone(), Some(leave), window, cx);
                     true
                 })
         });
