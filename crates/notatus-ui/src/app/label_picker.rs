@@ -1,6 +1,6 @@
 //! Searchable active-label picker that creates labels from the typed name.
 
-use crate::app::helpers::label_swatch;
+use crate::app::helpers::{label_key_hint, label_swatch};
 use crate::app::window::NotatusWindow;
 use crate::app::{DEFAULT_LABEL_COLOR, label_commands};
 use gpui::prelude::*;
@@ -22,6 +22,8 @@ pub(super) struct LabelOption {
     choice: LabelChoice,
     title: SharedString,
     color: SharedString,
+    /// The label's position in the project, for its number key.
+    slot: Option<usize>,
 }
 
 impl SearchableListItem for LabelOption {
@@ -42,10 +44,19 @@ impl SearchableListItem for LabelOption {
         };
         div()
             .flex()
+            .flex_1()
+            .min_w_0()
             .items_center()
             .gap_2()
             .child(swatch)
-            .child(self.title.clone())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(self.title.clone()),
+            )
+            .children(self.slot.and_then(label_key_hint))
     }
 
     fn matches(&self, _query: &str) -> bool {
@@ -65,7 +76,9 @@ impl LabelOptions {
     pub(super) fn new(labels: &[Label]) -> Self {
         let all: Vec<_> = labels
             .iter()
-            .map(|label| LabelOption {
+            .enumerate()
+            .map(|(slot, label)| LabelOption {
+                slot: Some(slot),
                 choice: LabelChoice::Existing(label.id),
                 title: label.name.clone().into(),
                 color: label
@@ -99,6 +112,7 @@ impl LabelOptions {
             self.visible.push(LabelOption {
                 title: format!("Create \"{name}\"").into(),
                 choice: LabelChoice::Create(name),
+                slot: None,
                 color: DEFAULT_LABEL_COLOR.into(),
             });
         }

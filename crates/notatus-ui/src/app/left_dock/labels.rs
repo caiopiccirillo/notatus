@@ -1,7 +1,7 @@
 use crate::app::actions::{self, NewLabel};
 use crate::app::helpers::{
-    annotation_count_label, hex_color, label_color_button, label_swatch, plural, record_element_id,
-    sidebar_count,
+    annotation_count_label, hex_color, label_color_button, label_key_hint, label_swatch, plural,
+    record_element_id, sidebar_count,
 };
 use crate::app::window::NotatusWindow;
 use crate::app::{DEFAULT_LABEL_COLOR, LABEL_COLORS};
@@ -22,6 +22,8 @@ struct LabelMenuContext {
     label_name: String,
     label_color: Option<String>,
     annotation_count: usize,
+    /// The label's position in the project, for its number key.
+    slot: usize,
     view: gpui::WeakEntity<NotatusWindow>,
 }
 
@@ -83,13 +85,15 @@ fn label_rows(
         .dataset()
         .labels
         .iter()
-        .map(|label| {
+        .enumerate()
+        .map(|(slot, label)| {
             label_row(
                 LabelMenuContext {
                     label_id: label.id,
                     label_name: label.name.clone(),
                     label_color: label.color.clone(),
                     annotation_count: index.label_annotation_count(label.id),
+                    slot,
                     view: view.clone(),
                 },
                 window.state.selected_label() == Some(label.id),
@@ -100,7 +104,7 @@ fn label_rows(
         .collect()
 }
 
-/// Swatch, name, and count, like the other label lists; the menu at the
+/// Number key, swatch, name, and count, like the other label lists; the menu at the
 /// end and on right click.
 fn label_row(label: LabelMenuContext, selected: bool, colors: ThemeColor) -> impl IntoElement {
     let label_id = label.label_id;
@@ -131,6 +135,13 @@ fn label_row(label: LabelMenuContext, selected: bool, colors: ThemeColor) -> imp
                 notatus.choose_label(label_id, cx);
             });
         })
+        // First, away from the count, so the two numbers cannot be confused.
+        .child(
+            div()
+                .flex_none()
+                .w(px(20.0))
+                .children(label_key_hint(label.slot)),
+        )
         .child(label_swatch(
             label.label_color.as_deref().unwrap_or(DEFAULT_LABEL_COLOR),
             false,

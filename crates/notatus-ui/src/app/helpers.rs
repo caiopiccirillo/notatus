@@ -2,6 +2,7 @@ use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{App, FontWeight, IntoElement, Window, div, px, rgb};
 use gpui_component::description_list::DescriptionList;
+use gpui_component::kbd::Kbd;
 use gpui_component::{ActiveTheme as _, Sizable as _};
 use notatus_core::{
     AnnotationGeometry, AnnotationRecord, AnnotationSource, AssetKind, AssetRecord, DatasetSplit,
@@ -196,6 +197,13 @@ pub(super) fn label_swatch(color: &str, fill_parent: bool) -> impl IntoElement {
         .when(!fill_parent, |swatch| swatch.size(px(12.0)))
         .rounded_sm()
         .bg(hex_color(color))
+}
+
+/// The number key that chooses the label at `slot` in the project, for the
+/// nine that have one.
+pub(super) fn label_key_hint(slot: usize) -> Option<impl IntoElement> {
+    // Outlined, to read as a key beside the filled annotation count.
+    (slot < 9).then(|| Kbd::label((slot + 1).to_string()).outline())
 }
 
 pub(super) fn annotation_geometry_label(geometry: &AnnotationGeometry) -> &'static str {

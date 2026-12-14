@@ -177,8 +177,8 @@ pressing its number key all work this way. Shapes stay selected after they are
 drawn, so Esc comes first when the choice is for the next one; the status bar
 says so whenever a shape's label changes.
 
-Label rows show their color swatch first, like the other label lists, then the
-name and annotation count; renaming, recoloring, and
+Label rows show the number key that chooses the label, for the first nine, then
+the color swatch, the name, and the annotation count; renaming, recoloring, and
 removing are in the row's options and right-click menus.
 
 ## Canvas Area

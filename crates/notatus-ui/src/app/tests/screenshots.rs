@@ -10,7 +10,7 @@
 use crate::UiState;
 use crate::app::leaving::Leave;
 use crate::app::window::{LeftDock, NotatusWindow, RightDock};
-use crate::app::{LABEL_COLORS, export_commands};
+use crate::app::{LABEL_COLORS, export_commands, new_label};
 use gpui::prelude::*;
 use gpui::{AnyWindowHandle, HeadlessAppContext, Pixels, px, size};
 use gpui_component::{Root, Theme, ThemeMode, WindowExt as _};
@@ -258,6 +258,23 @@ fn screenshots() {
     .unwrap();
     capture(&mut cx, window, &out_dir.join("leaving-dark.png"));
 
+    // Naming a label after one that exists.
+    cx.update_window(window, |_, window, cx| {
+        window.close_all_dialogs(cx);
+        view.update(cx, |notatus, _| notatus.left_dock = LeftDock::Labels);
+        new_label::open_new_label_dialog(view.downgrade(), window, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    for key in ["c->c", "a->a", "r->r"] {
+        let keystroke = gpui::Keystroke::parse(key).unwrap();
+        cx.update_window(window, |_, window, cx| {
+            window.dispatch_keystroke(keystroke, cx)
+        })
+        .unwrap();
+    }
+    capture(&mut cx, window, &out_dir.join("new-label-dark.png"));
+
     cx.update_window(window, |_, window, cx| {
         window.close_all_dialogs(cx);
         view.update(cx, |notatus, cx| notatus.open_label_picker(window, cx));
@@ -266,7 +283,7 @@ fn screenshots() {
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
         let picker = view.read(cx).label_picker.clone();
-        picker.update(cx, |picker, cx| picker.set_query("Bi", window, cx));
+        picker.update(cx, |picker, cx| picker.set_query("r", window, cx));
     })
     .unwrap();
     capture(&mut cx, window, &out_dir.join("label-picker-dark.png"));
