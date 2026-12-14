@@ -20,7 +20,7 @@ parallel representations.
 - Local project folders of deterministic JSON and JSONL files, saved
   atomically, autosaved, and loaded leniently with a recovery backup when
   records are damaged.
-- Image import from files or whole folders, with EXIF orientation.
+- Image import from files or whole folders, picked or dropped, with EXIF orientation.
 - Bounding-box and polygon drawing, box moving and resizing, image
   classification, pan and zoom, and undo.
 - Keyboard-driven annotation and review: tool and review keys, a review queue

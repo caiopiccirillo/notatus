@@ -4,6 +4,7 @@ use crate::app::export_commands::{ExportJob, ExportOptions};
 use crate::app::helpers::hex_color;
 use crate::app::label_picker::LabelPickerState;
 use crate::app::left_dock::MediaListState;
+use crate::app::media_import::{drop_hint, import_dropped};
 use crate::app::menus;
 use crate::app::model_run::ModelRunState;
 use crate::app::project_session::ProjectLocation;
@@ -14,8 +15,8 @@ use crate::app::{DEFAULT_LABEL_COLOR, SharedImageLayout};
 use crate::{AnnotationTool, UiMutationError, UiState};
 use gpui::prelude::*;
 use gpui::{
-    AnyWindowHandle, Context, CursorStyle, Entity, FocusHandle, IntoElement, Pixels, Render,
-    Subscription, Window, div, px,
+    AnyWindowHandle, Context, CursorStyle, Entity, ExternalPaths, FocusHandle, IntoElement, Pixels,
+    Render, Subscription, Window, div, px,
 };
 use gpui_component::color_picker::{ColorPickerEvent, ColorPickerState};
 use gpui_component::command::CommandState;
@@ -290,8 +291,12 @@ impl Render for NotatusWindow {
             .id("notatus-window")
             .relative()
             .size_full()
-            .bg(cx.theme().background);
+            .bg(cx.theme().background)
+            .on_drop(cx.listener(|_, dropped: &ExternalPaths, _, cx| {
+                import_dropped(cx.weak_entity(), dropped.paths().to_vec(), cx);
+            }));
         self.action_handlers(root, cx)
             .child(self.app_frame(window, cx))
+            .child(drop_hint(cx))
     }
 }

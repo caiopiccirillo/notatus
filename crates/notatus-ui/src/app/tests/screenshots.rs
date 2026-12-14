@@ -258,6 +258,23 @@ fn screenshots() {
     .unwrap();
     capture(&mut cx, window, &out_dir.join("leaving-dark.png"));
 
+    // Files dragged over the window.
+    cx.update_window(window, |_, window, cx| {
+        window.close_all_dialogs(cx);
+        let drag = gpui::FileDropEvent::Entered {
+            position: gpui::point(px(600.0), px(400.0)),
+            paths: gpui::ExternalPaths(["/tmp/dropped.png".into()].into_iter().collect()),
+        };
+        window.dispatch_event(gpui::InputEvent::to_platform_input(drag), cx);
+    })
+    .unwrap();
+    capture(&mut cx, window, &out_dir.join("drop-dark.png"));
+    cx.update_window(window, |_, window, cx| {
+        let left = gpui::FileDropEvent::Exited;
+        window.dispatch_event(gpui::InputEvent::to_platform_input(left), cx);
+    })
+    .unwrap();
+
     // Naming a label after one that exists.
     cx.update_window(window, |_, window, cx| {
         window.close_all_dialogs(cx);

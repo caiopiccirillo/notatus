@@ -1,6 +1,10 @@
+//! Bringing images into the project, from a picker or dropped on the window.
+
 use crate::app::helpers::plural;
 use crate::app::window::{LeftDock, NotatusWindow};
-use gpui::{App, PathPromptOptions, SharedString, Window};
+use gpui::prelude::*;
+use gpui::{App, AsyncApp, ExternalPaths, PathPromptOptions, SharedString, Window, div};
+use gpui_component::ActiveTheme as _;
 use notatus_core::AssetLocation;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -51,6 +55,7 @@ impl NotatusWindow {
         self.status_message = Some(media_import_summary(added, failed.len()));
     }
 }
+
 struct MediaImport {
     candidates: Vec<MediaCandidate>,
     failures: Vec<String>,
@@ -62,12 +67,10 @@ struct MediaCandidate {
     height: u32,
 }
 
-/// What the picker asks for, and how picked paths become image files.
+/// What the picker asks for.
 #[derive(Clone, Copy)]
 enum ImportSource {
-    /// Image files, used as picked.
     Files,
-    /// Folders, searched recursively for images.
     Folders,
 }
 
@@ -113,24 +116,7 @@ fn pick_and_import(view: gpui::WeakEntity<NotatusWindow>, source: ImportSource, 
     });
 
     cx.spawn(async move |cx| match paths.await {
-        Ok(Ok(Some(paths))) => {
-            // Searching folders and reading every file's header can take a
-            // while for large selections, so it runs off the UI thread.
-            let imported = cx
-                .background_executor()
-                .spawn(async move {
-                    let files = match source {
-                        ImportSource::Files => paths,
-                        ImportSource::Folders => images_in_folders(&paths),
-                    };
-                    inspect_media_paths(files)
-                })
-                .await;
-            let _ = view.update(cx, |window, cx| {
-                window.apply_media_import(imported);
-                cx.notify();
-            });
-        }
+        Ok(Ok(Some(paths))) => import_paths(view, paths, cx).await,
         Ok(Ok(None)) => {
             let _ = view.update(cx, |window, cx| {
                 window.status_message = Some("Media import cancelled".to_string());
@@ -151,6 +137,57 @@ fn pick_and_import(view: gpui::WeakEntity<NotatusWindow>, source: ImportSource, 
         }
     })
     .detach();
+}
+
+/// Imports files and folders dropped on the window.
+pub(super) fn import_dropped(
+    view: gpui::WeakEntity<NotatusWindow>,
+    paths: Vec<PathBuf>,
+    cx: &mut App,
+) {
+    cx.spawn(async move |cx| import_paths(view, paths, cx).await)
+        .detach();
+}
+
+/// Imports image files as they are, and every image found in folders.
+async fn import_paths(
+    view: gpui::WeakEntity<NotatusWindow>,
+    paths: Vec<PathBuf>,
+    cx: &mut AsyncApp,
+) {
+    // Searching folders and reading every file's header can take a while for
+    // large selections, so it runs off the UI thread.
+    let imported = cx
+        .background_executor()
+        .spawn(async move {
+            let (folders, mut files): (Vec<_>, Vec<_>) =
+                paths.into_iter().partition(|path| path.is_dir());
+            files.extend(images_in_folders(&folders));
+            inspect_media_paths(files)
+        })
+        .await;
+    let _ = view.update(cx, |window, cx| {
+        window.apply_media_import(imported);
+        cx.notify();
+    });
+}
+
+/// Covers the window while files are dragged over it, to say what dropping
+/// them does.
+pub(super) fn drop_hint(cx: &App) -> impl IntoElement {
+    let colors = cx.theme().colors;
+    div()
+        .absolute()
+        .inset_0()
+        .invisible()
+        .drag_over::<ExternalPaths>(|style, _, _, _| style.visible())
+        .flex()
+        .items_center()
+        .justify_center()
+        .border_2()
+        .border_color(colors.primary)
+        .bg(colors.background.opacity(0.8))
+        .child("Drop images or folders to import them")
 }
 
 /// File extensions treated as images when searching folders.
@@ -353,6 +390,38 @@ mod tests {
             assert_eq!(
                 notatus.status_message.as_deref(),
                 Some("Imported 1 media item; skipped 1")
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn dropping_files_and_folders_on_the_window_imports_them(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let loose = dir.path().join("loose.png");
+        let folder = dir.path().join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        image::RgbImage::new(6, 2).save(&loose).unwrap();
+        image::RgbImage::new(2, 6)
+            .save(folder.join("inside.png"))
+            .unwrap();
+        std::fs::write(folder.join("notes.txt"), "not an image").unwrap();
+        let (window, view) = open_test_window(cx);
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+        // Over a dock: the whole window takes the drop.
+        let position = gpui::point(gpui::px(40.0), gpui::px(300.0));
+
+        cx.simulate_event(gpui::FileDropEvent::Entered {
+            position,
+            paths: gpui::ExternalPaths([loose, folder].into_iter().collect()),
+        });
+        cx.simulate_event(gpui::FileDropEvent::Submit { position });
+        cx.run_until_parked();
+
+        view.read_with(&cx, |notatus, _| {
+            assert_eq!(notatus.state.dataset().assets.len(), 2);
+            assert_eq!(
+                notatus.status_message.as_deref(),
+                Some("Imported 2 media items")
             );
         });
     }

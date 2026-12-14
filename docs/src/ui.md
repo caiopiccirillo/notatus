@@ -151,7 +151,8 @@ update the window through a weak handle and gpui panics on a nested update.
 
 Import images (Ctrl+I) picks image files. Import folder (Ctrl+Shift+I) searches
 the chosen folders recursively for JPEG, PNG, BMP, GIF, WebP, and TIFF files,
-skipping hidden files and folders and not entering symlinked folders. Both read
+skipping hidden files and folders and not entering symlinked folders. Files and
+folders dropped anywhere on the window are imported the same way. All read
 image sizes off the UI thread, recording the size after EXIF orientation so
 rotated phone photos match what the canvas shows. Files already in the project
 are skipped and reported in the status message.
