@@ -5,7 +5,7 @@ use crate::AnnotationTool;
 use crate::app::window::NotatusWindow;
 use gpui::{
     KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, Pixels,
-    TestAppContext, VisualTestContext, px,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, px,
 };
 use notatus_core::{AnnotationGeometry, BoundingBox};
 
@@ -350,4 +350,40 @@ fn a_fitted_image_stays_clear_of_the_toolbar(cx: &mut TestAppContext) {
     let toolbar = canvas.cx.debug_bounds("canvas-toolbar").unwrap();
     let corner = canvas.screen((0.0, 0.0));
     assert!(corner.y >= toolbar.bottom(), "{corner:?} {toolbar:?}");
+}
+
+impl Canvas {
+    fn scroll(&mut self, at: gpui::Point<Pixels>, delta: ScrollDelta, modifiers: Modifiers) {
+        self.cx.simulate_event(ScrollEvent {
+            position: at,
+            delta,
+            modifiers,
+            ..Default::default()
+        });
+        self.cx.run_until_parked();
+    }
+
+    fn zoom(&mut self) -> f32 {
+        self.view
+            .update(&mut self.cx, |notatus, _| notatus.tools.viewport.zoom)
+    }
+
+    /// Whether the image pixel `at` is still where it was, at `before`.
+    fn stayed(&mut self, at: (f64, f64), before: gpui::Point<Pixels>) -> bool {
+        (self.screen(at) - before).magnitude() < 0.5
+    }
+}
+
+#[gpui::test]
+fn scrolling_the_wheel_up_zooms_in_on_the_pointer(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let pointer = canvas.screen((30.0, 70.0));
+    let wheel = |lines| ScrollDelta::Lines(gpui::point(0.0, lines));
+
+    canvas.scroll(pointer, wheel(3.0), Modifiers::none());
+    assert!(canvas.zoom() > 1.0, "{}", canvas.zoom());
+    assert!(canvas.stayed((30.0, 70.0), pointer));
+
+    canvas.scroll(pointer, wheel(-3.0), Modifiers::none());
+    assert!((canvas.zoom() - 1.0).abs() < 0.001);
 }

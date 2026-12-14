@@ -600,7 +600,8 @@ fn apply_canvas_zoom(
     if dy.abs() < f32::EPSILON {
         return;
     }
-    let factor = if dy < 0.0 { 1.1 } else { 1.0 / 1.1 };
+    // Up, which scrolls towards earlier content, brings the image closer.
+    let factor = if dy > 0.0 { 1.1 } else { 1.0 / 1.1 };
     let _ = view.update(cx, |notatus, cx| {
         if let Some(layout) = *notatus.canvas_image_layout.borrow() {
             notatus
