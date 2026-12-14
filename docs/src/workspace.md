@@ -19,7 +19,7 @@ notatus/
 The root `Cargo.toml` defines shared package metadata:
 
 - Rust edition: `2024`
-- Rust version: `1.96.0`
+- Rust version: `1.100.0`
 - License: `MIT`
 - Shared dependencies such as `serde`, `serde_json`, `time`, `uuid`,
   `thiserror`, and `tempfile`

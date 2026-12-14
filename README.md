@@ -60,7 +60,7 @@ confidence until reviewed, and exports leave out suggestions nobody reviewed.
 
 ## Development
 
-Requires Rust 1.96.0 or newer.
+Requires Rust 1.100.0 or newer.
 
 On Linux, the desktop UI links against the X11 keyboard libraries, so building
 `notatus-ui` (including its tests) needs their development packages:
