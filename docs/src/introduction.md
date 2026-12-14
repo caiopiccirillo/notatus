@@ -37,8 +37,6 @@ parallel representations.
 ## Current Limitations
 
 - Polygons can be drawn and relabeled but not reshaped.
-- Undo copies the whole dataset per step, which costs memory on large
-  projects.
 - The media list shows names only, without thumbnails.
 - Remote S3-compatible storage is represented in the schema but has no storage
   backend yet.

@@ -2,14 +2,14 @@
 
 use super::history::CoalesceKey;
 use super::{RemovalSummary, UiMutationError, UiState};
-use notatus_core::LabelId;
+use notatus_core::{AnnotationRecord, ClassificationRecord, Label, LabelId};
 
 impl UiState {
     #[tracing::instrument(level = "debug", skip_all, fields(name = tracing::field::Empty))]
     pub fn add_label(&mut self, name: impl Into<String>) -> LabelId {
-        let name = name.into();
-        self.begin_change("Create label", None);
-        let label_id = self.dataset.add_label(name);
+        let label = Label::new(name);
+        let label_id = label.id;
+        self.change("Create label", None, |change| change.push(label));
         self.selected_label = Some(label_id);
         tracing::debug!(label_id = %label_id, "label added via UI");
         label_id
@@ -40,8 +40,11 @@ impl UiState {
         }
 
         let index = self.label_index(label_id)?;
-        self.begin_change("Rename label", Some(CoalesceKey::LabelName(label_id)));
-        self.dataset.labels[index].name = name;
+        self.change(
+            "Rename label",
+            Some(CoalesceKey::LabelName(label_id)),
+            |change| change.update(index, |label: &mut Label| label.name = name),
+        );
         Ok(())
     }
 
@@ -55,11 +58,11 @@ impl UiState {
         if self.dataset.labels[index].color == color {
             return Ok(());
         }
-        self.begin_change(
+        self.change(
             "Change label color",
             Some(CoalesceKey::LabelColor(label_id)),
+            |change| change.update(index, |label: &mut Label| label.color = color),
         );
-        self.dataset.labels[index].color = color;
         Ok(())
     }
 
@@ -86,17 +89,16 @@ impl UiState {
                 .iter()
                 .any(|annotation| annotation.id == annotation_id && annotation.label_id == label_id)
         });
-        let original_annotation_count = self.dataset.annotations.len();
-        let original_classification_count = self.dataset.classifications.len();
-
-        self.begin_change("Delete label", None);
-        self.dataset.labels.remove(label_index);
-        self.dataset
-            .annotations
-            .retain(|annotation| annotation.label_id != label_id);
-        self.dataset
-            .classifications
-            .retain(|classification| classification.label_id != label_id);
+        let summary = self.change("Delete label", None, |change| {
+            change.remove::<Label>(label_index);
+            RemovalSummary {
+                annotations: change
+                    .retain(|annotation: &AnnotationRecord| annotation.label_id != label_id),
+                classifications: change.retain(|classification: &ClassificationRecord| {
+                    classification.label_id != label_id
+                }),
+            }
+        });
 
         if self.review_filter.label == Some(label_id) {
             self.review_filter.label = None;
@@ -108,10 +110,6 @@ impl UiState {
             self.selected_annotation = None;
         }
 
-        let summary = RemovalSummary {
-            annotations: original_annotation_count - self.dataset.annotations.len(),
-            classifications: original_classification_count - self.dataset.classifications.len(),
-        };
         tracing::info!(label_id = %label_id, removed_annotations = summary.annotations, removed_classifications = summary.classifications, "label removed");
         Ok(summary)
     }

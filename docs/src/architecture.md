@@ -74,7 +74,9 @@ metadata. They are never silently treated as accepted labels.
 the active tool, the selection, undo history, and unsaved changes, but the
 dataset itself remains the authoritative data structure. Its fields are
 private, so every change goes through a method that validates it, records an
-undo step, and marks the project dirty for autosave.
+undo step, and marks the project dirty for autosave. Undo steps record the
+records a change touched rather than copies of the dataset, so their cost
+follows the edit, not the project's size.
 
 ### External Model Boundary
 

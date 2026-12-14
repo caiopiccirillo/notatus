@@ -10,12 +10,6 @@ Runners can only suggest boxes and polygons for object detection. Next:
 image classification, interactive segmentation (click to get a mask), and
 running a model in the background while annotating.
 
-### Undo Without Copying the Dataset
-
-Undo snapshots the whole dataset on every change, up to 200 times. Recording
-only the records each change touches keeps memory flat on large projects and
-is a first step toward an operation log.
-
 ### Media Thumbnails
 
 The media list is virtualized, searchable, and filtered by status, but shows

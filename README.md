@@ -100,6 +100,5 @@ mdbook serve docs
 
 - Model tasks beyond detection: image classification and click-to-segment.
 - Thumbnails in the media list.
-- Make undo record changes instead of copying the dataset.
 
 See `docs/src/roadmap.md` for the longer list.

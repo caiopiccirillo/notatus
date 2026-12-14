@@ -1,7 +1,9 @@
 //! Importing, selecting, removing, finishing, and stepping through media.
 
 use super::{Direction, RemovalSummary, UiMutationError, UiState};
-use notatus_core::{AssetId, AssetLocation, AssetRecord, AssetStatus};
+use notatus_core::{
+    AnnotationRecord, AssetId, AssetLocation, AssetRecord, AssetStatus, ClassificationRecord,
+};
 
 impl UiState {
     #[tracing::instrument(level = "debug", skip_all, fields(width = width, height = height))]
@@ -13,8 +15,8 @@ impl UiState {
     ) -> Result<AssetId, UiMutationError> {
         let path = path.into();
         let asset = AssetRecord::new_image(AssetLocation::local(path), width, height)?;
-        self.begin_change("Import media", None);
-        let asset_id = self.dataset.add_asset(asset);
+        let asset_id = asset.id;
+        self.change("Import media", None, |change| change.push(asset));
         self.selected_asset = Some(asset_id);
         tracing::debug!(asset_id = %asset_id, "image asset added via UI");
         Ok(asset_id)
@@ -47,17 +49,16 @@ impl UiState {
                 .iter()
                 .any(|annotation| annotation.id == annotation_id && annotation.asset_id == asset_id)
         });
-        let original_annotation_count = self.dataset.annotations.len();
-        let original_classification_count = self.dataset.classifications.len();
-
-        self.begin_change("Remove media", None);
-        self.dataset.assets.remove(asset_index);
-        self.dataset
-            .annotations
-            .retain(|annotation| annotation.asset_id != asset_id);
-        self.dataset
-            .classifications
-            .retain(|classification| classification.asset_id != asset_id);
+        let summary = self.change("Remove media", None, |change| {
+            change.remove::<AssetRecord>(asset_index);
+            RemovalSummary {
+                annotations: change
+                    .retain(|annotation: &AnnotationRecord| annotation.asset_id != asset_id),
+                classifications: change.retain(|classification: &ClassificationRecord| {
+                    classification.asset_id != asset_id
+                }),
+            }
+        });
 
         if self.selected_asset == Some(asset_id) {
             // Keep the user's place in the list: the next item, else the previous.
@@ -68,10 +69,6 @@ impl UiState {
             self.selected_annotation = None;
         }
 
-        let summary = RemovalSummary {
-            annotations: original_annotation_count - self.dataset.annotations.len(),
-            classifications: original_classification_count - self.dataset.classifications.len(),
-        };
         tracing::info!(asset_id = %asset_id, removed_annotations = summary.annotations, removed_classifications = summary.classifications, "asset removed");
         Ok(summary)
     }
@@ -95,8 +92,9 @@ impl UiState {
             AssetStatus::Done => "Mark media done",
             AssetStatus::Pending => "Mark media pending",
         };
-        self.begin_change(description, None);
-        self.dataset.assets[index].status = status;
+        self.change(description, None, |change| {
+            change.update(index, |asset: &mut AssetRecord| asset.status = status)
+        });
         Ok(())
     }
 

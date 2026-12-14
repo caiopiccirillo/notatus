@@ -25,8 +25,9 @@ impl UiState {
                 classification.asset_id == asset_id && classification.label_id == label_id
             })
         {
-            self.begin_change("Remove classification", None);
-            self.dataset.classifications.remove(index);
+            self.change("Remove classification", None, |change| {
+                change.remove::<ClassificationRecord>(index)
+            });
             self.selected_label = Some(label_id);
             tracing::debug!(asset_id = %asset_id, label_id = %label_id, "classification toggled off");
             return Ok(None);
@@ -34,8 +35,9 @@ impl UiState {
 
         let classification = ClassificationRecord::new_human(asset_id, label_id, None);
         let classification_id = classification.id;
-        self.begin_change("Add classification", None);
-        self.dataset.add_classification(classification);
+        self.change("Add classification", None, |change| {
+            change.push(classification)
+        });
         self.selected_asset = Some(asset_id);
         self.selected_label = Some(label_id);
         tracing::debug!(%classification_id, asset_id = %asset_id, label_id = %label_id, "classification toggled on");
@@ -54,8 +56,10 @@ impl UiState {
             .position(|classification| classification.id == classification_id)
             .ok_or(UiMutationError::MissingClassification { classification_id })?;
 
-        self.begin_change("Remove classification", None);
-        let classification = self.dataset.classifications.remove(classification_index);
+        let classification: ClassificationRecord =
+            self.change("Remove classification", None, |change| {
+                change.remove(classification_index)
+            });
         self.selected_asset = Some(classification.asset_id);
         self.selected_label = Some(classification.label_id);
         tracing::debug!(%classification_id, "classification removed");
