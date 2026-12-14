@@ -170,6 +170,12 @@ numbers. The list marks the current media
 and scrolls to it when it changes. Removing media, which also removes its
 annotations, is in the row's right-click menu.
 
+Choosing a label applies it to the selected shape, or with none selected, to
+the next shape drawn. Clicking a label here, picking one in the toolbar, and
+pressing its number key all work this way. Shapes stay selected after they are
+drawn, so Esc comes first when the choice is for the next one; the status bar
+says so whenever a shape's label changes.
+
 Label rows show their color swatch first, like the other label lists, then the
 name and annotation count; renaming, recoloring, and
 removing are in the row's options and right-click menus.

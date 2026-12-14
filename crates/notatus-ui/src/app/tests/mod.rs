@@ -2,6 +2,7 @@
 
 mod exporting;
 mod gestures;
+mod labels;
 mod saving;
 mod screenshots;
 pub(super) mod support;

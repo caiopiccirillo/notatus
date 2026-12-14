@@ -116,12 +116,14 @@ fn label_rows(
 fn label_row(label: LabelMenuContext, selected: bool, colors: ThemeColor) -> impl IntoElement {
     let label_id = label.label_id;
     let uuid = label_id.as_uuid().as_u128();
+    let debug_name = label.label_name.clone();
     let select_view = label.view.clone();
     let row_menu = label.clone();
     let button_menu = label.clone();
 
     div()
         .id(record_element_id("label-row", uuid))
+        .debug_selector(move || format!("label-row-{debug_name}"))
         .w_full()
         .h(px(36.0))
         .flex()
@@ -137,7 +139,7 @@ fn label_row(label: LabelMenuContext, selected: bool, colors: ThemeColor) -> imp
         })
         .on_click(move |_, _, cx| {
             let _ = select_view.update(cx, |notatus, cx| {
-                notatus.select_label(label_id, cx);
+                notatus.choose_label(label_id, cx);
             });
         })
         .child(label_swatch(

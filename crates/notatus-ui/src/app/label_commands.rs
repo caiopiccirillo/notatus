@@ -121,12 +121,24 @@ impl NotatusWindow {
         cx.notify();
     }
 
-    /// Makes a label active and applies it to the selected annotation, so
-    /// number keys relabel boxes as quickly as they pick the drawing label.
+    /// Applies a label to the selected annotation, or with none selected,
+    /// makes it the label for the next shape. Number keys, the picker, and
+    /// the Labels list all choose through here, so they do the same.
     pub(super) fn choose_label(&mut self, label_id: LabelId, cx: &mut Context<Self>) {
-        match self.state.selected_annotation() {
-            Some(annotation_id) => self.update_annotation_label(annotation_id, label_id, cx),
-            None => self.select_label(label_id, cx),
+        let Some(annotation_id) = self.state.selected_annotation() else {
+            return self.select_label(label_id, cx);
+        };
+        let before = self.state.revision();
+        self.update_annotation_label(annotation_id, label_id, cx);
+        // A shape stays selected after it is drawn, so someone choosing the
+        // next shape's label would change this one; say how not to.
+        if self.state.revision() != before
+            && let Some(label) = self.state.dataset().label_by_id(label_id)
+        {
+            self.status_message = Some(format!(
+                "Selected shape changed to {}. Press Esc first to label the next one instead",
+                label.name
+            ));
         }
     }
 }
