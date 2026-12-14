@@ -165,7 +165,7 @@ screen are built, however large the project. A search field above it matches
 names and folders, and the filter button narrows it to media not done, done,
 or with annotations to review. Each row starts with a green check when the media is
 done or a hollow circle when it is not, then its name and annotation count,
-after an amber dot while any wait for review; hovering the count gives both
+after a blue dot while any wait for review; hovering the count gives both
 numbers. The list marks the current media
 and scrolls to it when it changes. Removing media, which also removes its
 annotations, is in the row's right-click menu.

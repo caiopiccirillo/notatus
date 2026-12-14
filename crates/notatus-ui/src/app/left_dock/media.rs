@@ -147,7 +147,7 @@ fn media_row_count(row: &MediaRow, colors: ThemeColor) -> impl IntoElement {
         .text_xs()
         .text_color(colors.muted_foreground)
         .when(row.to_review > 0, |count| {
-            count.child(div().size(px(6.0)).rounded_full().bg(colors.warning))
+            count.child(div().size(px(6.0)).rounded_full().bg(colors.info))
         })
         .child(row.annotations.to_string())
         .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
