@@ -309,6 +309,12 @@ fn screenshots() {
         window.close_all_dialogs(cx);
         view.update(cx, |notatus, cx| {
             notatus.state = UiState::new_project("Untitled project");
+            notatus.preferences.update(|preferences| {
+                preferences.recent_projects =
+                    ["/home/me/datasets/traffic-signs", "/home/me/raccoons"]
+                        .map(Into::into)
+                        .into();
+            });
             cx.notify();
         });
     })

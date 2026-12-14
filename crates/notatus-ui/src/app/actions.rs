@@ -11,6 +11,7 @@ use gpui::{
     Action, App, Context, KeyBinding, KeyBindingContextPredicate, KeyUpEvent, Window, actions,
 };
 use notatus_core::{AssetId, LabelId, ReviewState};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 /// Key context set on the main window. Bare-key shortcuts additionally require
@@ -96,6 +97,11 @@ pub(super) struct SelectLabelSlot(pub(super) usize);
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = notatus, no_json)]
 pub(super) struct SelectLabelById(pub(super) LabelId);
+
+/// Open the project in a folder opened before.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = notatus, no_json)]
+pub(super) struct OpenRecentProject(pub(super) PathBuf);
 
 /// Jump to a specific media item.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -235,6 +241,9 @@ impl NotatusWindow {
             .on_action(cx.listener(|this, _: &Redo, _, cx| this.redo(cx)))
             .on_action(cx.listener(|this, _: &NewProject, window, cx| {
                 this.leave(Leave::New, window, cx);
+            }))
+            .on_action(cx.listener(|this, action: &OpenRecentProject, window, cx| {
+                this.leave(Leave::OpenRecent(action.0.clone()), window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenProject, window, cx| {
                 this.leave(Leave::Open, window, cx);

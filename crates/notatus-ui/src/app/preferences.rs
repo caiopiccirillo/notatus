@@ -5,7 +5,7 @@ use crate::app::user_files;
 use crate::app::view_options::CanvasViewOptions;
 use gpui_component::ThemeMode;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const FILE_NAME: &str = "preferences.json";
 
@@ -17,9 +17,25 @@ pub(super) struct Preferences {
     /// The theme chosen over the system's, if one was.
     pub(super) theme: Option<ThemeMode>,
     pub(super) view: CanvasViewOptions,
+    /// Folders of the projects opened or saved last, newest first.
+    pub(super) recent_projects: Vec<PathBuf>,
 }
 
+/// How many projects are remembered.
+const MAX_RECENT_PROJECTS: usize = 8;
+
 impl Preferences {
+    /// Puts `folder` first among the recent projects.
+    pub(super) fn add_recent_project(&mut self, folder: &Path) {
+        self.forget_recent_project(folder);
+        self.recent_projects.insert(0, folder.to_path_buf());
+        self.recent_projects.truncate(MAX_RECENT_PROJECTS);
+    }
+
+    pub(super) fn forget_recent_project(&mut self, folder: &Path) {
+        self.recent_projects.retain(|recent| recent != folder);
+    }
+
     /// Switches to `mode`. Choosing what the system already uses goes back
     /// to following it.
     pub(super) fn choose_theme(&mut self, mode: ThemeMode, system: ThemeMode) {
@@ -85,6 +101,22 @@ mod tests {
             UserPreferences::at(Some(path)).get().theme,
             Some(ThemeMode::Dark)
         );
+    }
+
+    #[test]
+    fn recent_projects_are_listed_once_newest_first() {
+        let mut preferences = Preferences::default();
+        for n in 0..10 {
+            preferences.add_recent_project(Path::new(&format!("/projects/{n}")));
+        }
+        preferences.add_recent_project(Path::new("/projects/5"));
+
+        let recent = &preferences.recent_projects;
+        assert_eq!(recent.len(), MAX_RECENT_PROJECTS);
+        assert_eq!(recent[0], Path::new("/projects/5"));
+        assert_eq!(recent[1], Path::new("/projects/9"));
+        let repeated = recent.iter().filter(|path| path.ends_with("5")).count();
+        assert_eq!(repeated, 1);
     }
 
     #[test]

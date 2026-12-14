@@ -28,6 +28,7 @@ use gpui_component::slider::SliderState;
 use gpui_component::{ActiveTheme as _, Colorize as _};
 use notatus_core::{AnnotationId, AssetId, AssetRecord, Label, LabelId};
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -74,8 +75,9 @@ pub(super) struct NotatusWindow {
     pub(super) media_list_synced: Option<(u64, Option<AssetId>)>,
     pub(super) view_options: CanvasViewOptions,
     pub(super) opacity_slider: Entity<SliderState>,
-    /// Each command's state when the menus were last built.
-    pub(super) menus_synced: Option<Vec<CommandStatus>>,
+    /// Each command's state, and the recent projects, when the menus were
+    /// last built.
+    pub(super) menus_synced: Option<(Vec<CommandStatus>, Vec<PathBuf>)>,
     /// The menus drawn in the title bar, where the platform has no menu bar.
     pub(super) app_menu_bar: Option<Entity<AppMenuBar>>,
     pub(super) _subscriptions: Vec<Subscription>,

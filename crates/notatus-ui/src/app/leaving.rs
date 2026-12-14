@@ -6,7 +6,7 @@
 //! project that was never saved to a folder asks before it is discarded.
 
 use crate::app::project_commands::{
-    prompt_for_new_project, prompt_for_open_project, save_project_then,
+    open_recent_project, prompt_for_new_project, prompt_for_open_project, save_project_then,
 };
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
@@ -15,27 +15,30 @@ use gpui::{Context, Window, div};
 use gpui_component::WindowExt as _;
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::dialog::{DialogAction, DialogButtonProps, DialogClose, DialogFooter};
+use std::path::PathBuf;
 
 /// Why the project is being left, and so what comes next.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Leave {
     Close,
     New,
     Open,
+    /// Open the project in this folder, without asking for one.
+    OpenRecent(PathBuf),
 }
 
 impl Leave {
-    fn saving_message(self) -> &'static str {
+    fn saving_message(&self) -> &'static str {
         match self {
             Self::Close => "Saving before closing…",
-            Self::New | Self::Open => "Saving this project first…",
+            Self::New | Self::Open | Self::OpenRecent(_) => "Saving this project first…",
         }
     }
 
-    fn discard_text(self) -> &'static str {
+    fn discard_text(&self) -> &'static str {
         match self {
             Self::Close => "Discard and close",
-            Self::New | Self::Open => "Discard changes",
+            Self::New | Self::Open | Self::OpenRecent(_) => "Discard changes",
         }
     }
 }
@@ -55,8 +58,8 @@ impl NotatusWindow {
         }
         match self.project_location {
             ProjectLocation::Local(_) => {
-                self.save_then_leave(leave, cx);
                 self.status_message = Some(leave.saving_message().to_string());
+                self.save_then_leave(leave, cx);
                 cx.notify();
             }
             ProjectLocation::Unsaved => self.confirm_discard(leave, window, cx),
@@ -66,16 +69,19 @@ impl NotatusWindow {
     /// Does what leaving was for. Nothing is checked again, so call it only
     /// when the work is saved or the person chose to discard it.
     pub(super) fn go_on_to(&mut self, leave: Leave, cx: &mut Context<Self>) {
-        let start_picker = match leave {
-            Leave::Close => return self.close_window(cx),
-            Leave::New => prompt_for_new_project,
-            Leave::Open => prompt_for_open_project,
-        };
+        if leave == Leave::Close {
+            return self.close_window(cx);
+        }
         let view = cx.weak_entity();
         let handle = self.window_handle;
-        // The pickers update this view, so wait for this update to end.
+        // These update this view, so wait for this update to end.
         cx.defer(move |cx| {
-            let _ = handle.update(cx, |_, window, cx| start_picker(view, window, cx));
+            let _ = handle.update(cx, |_, window, cx| match leave {
+                Leave::Close => {}
+                Leave::New => prompt_for_new_project(view, window, cx),
+                Leave::Open => prompt_for_open_project(view, window, cx),
+                Leave::OpenRecent(folder) => open_recent_project(view, folder, window, cx),
+            });
         });
     }
 
@@ -111,12 +117,15 @@ impl NotatusWindow {
         window.open_alert_dialog(cx, move |dialog, _, _| {
             let save_view = view.clone();
             let discard_view = view.clone();
+            let save_leave = leave.clone();
+            let discard_leave = leave.clone();
             // Discard sits apart from the other two, away from the answer
             // most people want.
             let footer = DialogFooter::new()
                 .child(Button::new("leave-discard").label("Don't save").on_click(
                     move |_, window, cx| {
                         window.close_dialog(cx);
+                        let leave = discard_leave.clone();
                         let _ = discard_view.update(cx, |notatus, cx| notatus.go_on_to(leave, cx));
                     },
                 ))
@@ -138,7 +147,7 @@ impl NotatusWindow {
                 .child("It has never been saved to a folder, so its changes would be lost.")
                 .footer(footer)
                 .on_ok(move |_, window, cx| {
-                    save_project_then(save_view.clone(), Some(leave), window, cx);
+                    save_project_then(save_view.clone(), Some(save_leave.clone()), window, cx);
                     true
                 })
         });
@@ -156,6 +165,7 @@ impl NotatusWindow {
             let _ = handle.update(cx, |_, window, cx| {
                 window.open_alert_dialog(cx, move |dialog, _, _| {
                     let view = view.clone();
+                    let leave = leave.clone();
                     dialog
                         .confirm()
                         .title("Couldn't save the project")
@@ -168,6 +178,7 @@ impl NotatusWindow {
                                 .cancel_text("Keep open"),
                         )
                         .on_ok(move |_, _, cx| {
+                            let leave = leave.clone();
                             let _ = view.update(cx, |notatus, cx| notatus.go_on_to(leave, cx));
                             true
                         })

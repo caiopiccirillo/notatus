@@ -3,6 +3,7 @@
 use crate::app::actions::{self, *};
 use crate::app::catalog::{Command as CatalogCommand, GROUPS, Lucide};
 use crate::app::helpers::{asset_display_name, compact_text};
+use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{Action, App, Context, IntoElement, SharedString, Window, div, px};
@@ -200,6 +201,21 @@ impl NotatusWindow {
         }
         // Labels right after the annotation commands.
         groups.insert(2, labels);
+
+        let recent = self.recent_projects();
+        if !recent.is_empty() {
+            let mut projects = PaletteGroup::new("Recent projects");
+            for folder in recent {
+                projects = projects.push(
+                    format!("Open {}", ProjectLocation::local(&folder).display_name()),
+                    vec![folder.display().to_string()],
+                    Lucide::FolderOpen,
+                    false,
+                    Box::new(OpenRecentProject(folder)),
+                );
+            }
+            groups.push(projects);
+        }
 
         let mut media = PaletteGroup::new("Media");
         for asset in self.state.dataset().assets.iter().take(MAX_MEDIA_ITEMS) {

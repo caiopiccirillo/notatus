@@ -120,6 +120,16 @@ Project persistence uses `notatus-storage::LocalProjectStore` through the
 autosave pipeline described in [Storage](storage.md). A project can be unsaved
 in memory or backed by a local folder.
 
+## Preferences
+
+The theme, how the canvas is shown, and the last eight project folders are kept
+in `notatus/preferences.json` in the user's config folder, next to the model
+runners, and never in a project. The theme follows the system until someone
+picks the other one, and follows it again once they switch back. Hidden
+annotations always come back on the next launch. Recent projects are offered
+on the empty canvas, under File, and in the command palette; opening one whose
+folder is gone takes it off the list.
+
 ## Status Bar
 
 The status bar keeps the media navigation centered under the canvas: previous

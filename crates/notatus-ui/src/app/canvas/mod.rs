@@ -2,6 +2,7 @@ use crate::AnnotationTool;
 use crate::app::helpers::{
     annotation_count_label, asset_display_name, canvas_message, model_confidence_label,
 };
+use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
 use crate::app::{DEFAULT_LABEL_COLOR, SharedImageLayout};
 use gpui::prelude::*;
@@ -111,7 +112,7 @@ impl NotatusWindow {
                 }))
             })
             .when(selected_asset.is_none(), |canvas| {
-                canvas.child(canvas_empty_state(has_media))
+                canvas.child(canvas_empty_state(has_media, self.recent_projects()))
             })
             .child(self.canvas_toolbar(cx))
     }
@@ -131,8 +132,9 @@ fn annotation_tag(name: &str, annotation: &AnnotationRecord) -> SharedString {
     }
 }
 
-/// Guides a new project to its first image, with the keys that do the same.
-fn canvas_empty_state(has_media: bool) -> impl IntoElement {
+/// Guides a new project to its first image, with the keys that do the same, or
+/// back to a recent project.
+fn canvas_empty_state(has_media: bool, recent: Vec<PathBuf>) -> impl IntoElement {
     use crate::app::actions::{self, CommandPalette, ImportFolder, ImportMedia, OpenProject};
     use gpui::Action as _;
     use gpui_component::empty::{
@@ -172,32 +174,75 @@ fn canvas_empty_state(has_media: bool) -> impl IntoElement {
                 .description(EmptyDescription::new().child(description)),
         )
         .content(
-            EmptyContent::new().child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(
-                        action_button("empty-import", "Import images", ImportMedia.boxed_clone())
+            EmptyContent::new()
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(
+                            action_button(
+                                "empty-import",
+                                "Import images",
+                                ImportMedia.boxed_clone(),
+                            )
                             .primary(),
-                    )
-                    .child(action_button(
-                        "empty-import-folder",
-                        "Import folder",
-                        ImportFolder.boxed_clone(),
-                    ))
-                    .when(!has_media, |row| {
-                        row.child(action_button(
-                            "empty-open",
-                            "Open project",
-                            OpenProject.boxed_clone(),
+                        )
+                        .child(action_button(
+                            "empty-import-folder",
+                            "Import folder",
+                            ImportFolder.boxed_clone(),
                         ))
-                    })
-                    .child(action_button(
-                        "empty-palette",
-                        "Commands",
-                        CommandPalette.boxed_clone(),
-                    )),
-            ),
+                        .when(!has_media, |row| {
+                            row.child(action_button(
+                                "empty-open",
+                                "Open project",
+                                OpenProject.boxed_clone(),
+                            ))
+                        })
+                        .child(action_button(
+                            "empty-palette",
+                            "Commands",
+                            CommandPalette.boxed_clone(),
+                        )),
+                )
+                .when(!has_media && !recent.is_empty(), |content| {
+                    content.child(recent_project_list(recent))
+                }),
+        )
+}
+
+/// The latest projects, to carry on where someone left off.
+fn recent_project_list(recent: Vec<PathBuf>) -> impl IntoElement {
+    use crate::app::actions::OpenRecentProject;
+    use gpui::Action as _;
+
+    const SHOWN: usize = 4;
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_1()
+        .pt_2()
+        .child("Recent projects")
+        .children(
+            recent
+                .into_iter()
+                .take(SHOWN)
+                .enumerate()
+                .map(|(row, folder)| {
+                    let name = ProjectLocation::local(&folder).display_name();
+                    Button::new(("empty-recent", row))
+                        .small()
+                        .link()
+                        .label(name)
+                        .tooltip(folder.display().to_string())
+                        .on_click(move |_, window, cx| {
+                            window.dispatch_action(
+                                OpenRecentProject(folder.clone()).boxed_clone(),
+                                cx,
+                            )
+                        })
+                }),
         )
 }
 
