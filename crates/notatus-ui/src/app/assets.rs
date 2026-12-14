@@ -31,6 +31,7 @@ gpui_kit_assets::icon_assets!(
         RotateCcw,
         Save,
         SaveAll,
+        Scan,
         Sparkles,
         Tag,
         ThumbsDown,

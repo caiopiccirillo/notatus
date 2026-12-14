@@ -6,7 +6,7 @@ use crate::app::helpers::plural;
 use crate::app::model_run::ModelProgress;
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
-use gpui::{Action, Context, IntoElement, div, px};
+use gpui::{Action, IntoElement, Window, div, px};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::progress::Progress;
 use gpui_component::status_bar::StatusBar;
@@ -16,7 +16,7 @@ use notatus_core::AssetStatus;
 impl NotatusWindow {
     /// Feedback on the left, media navigation in the middle, and the model
     /// run and zoom on the right.
-    pub(super) fn status_bar(&self, _: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn status_bar(&self, window: &Window) -> impl IntoElement {
         // Equal sides keep the navigation centered under the canvas whether
         // or not a message or a model run is showing; StatusBar alone
         // centers its middle only while both ends have content.
@@ -40,12 +40,12 @@ impl NotatusWindow {
             .when_some(self.model_run.progress(), |side, progress| {
                 side.child(model_progress(progress))
             })
-            .when(self.state.selected_asset().is_some(), |side| {
+            .when_some(self.zoom_percent(window), |side, percent| {
                 side.child(
                     Button::new("status-zoom")
                         .small()
                         .ghost()
-                        .label(format!("{:.0}%", self.tools.viewport.zoom * 100.0))
+                        .label(format!("{percent}%"))
                         .tooltip_with_action("Fit image", &FitCanvas, Some(actions::CONTEXT))
                         .on_click(|_, window, cx| {
                             window.dispatch_action(FitCanvas.boxed_clone(), cx)

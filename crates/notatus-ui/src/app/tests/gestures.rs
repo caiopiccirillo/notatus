@@ -188,3 +188,32 @@ fn click_with_jitter_on_a_large_image_draws_nothing(cx: &mut TestAppContext) {
 
     assert!(canvas.boxes().is_empty());
 }
+
+/// Screen pixels shown per image pixel, for the 100 pixel wide test image.
+fn pixels_per_image_pixel(canvas: &mut Canvas) -> f32 {
+    let scale = canvas.cx.update(|window, _| window.scale_factor());
+    canvas.view.update(&mut canvas.cx, |notatus, _| {
+        let layout = notatus.canvas_image_layout.borrow().unwrap();
+        f32::from(layout.image_bounds.size.width) * scale / 100.0
+    })
+}
+
+#[gpui::test]
+fn zoom_is_measured_against_the_image_pixels(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let fit = pixels_per_image_pixel(&mut canvas);
+    let percent = |canvas: &mut Canvas| {
+        let view = canvas.view.clone();
+        canvas
+            .cx
+            .update(|window, cx| view.read(cx).zoom_percent(window))
+    };
+    assert!(fit > 1.0, "a small image is enlarged to fit");
+    assert_eq!(percent(&mut canvas), Some((fit * 100.0).round() as u32));
+
+    canvas.cx.simulate_keystrokes("secondary-1");
+    canvas.cx.run_until_parked();
+
+    assert!((pixels_per_image_pixel(&mut canvas) - 1.0).abs() < 0.001);
+    assert_eq!(percent(&mut canvas), Some(100));
+}
