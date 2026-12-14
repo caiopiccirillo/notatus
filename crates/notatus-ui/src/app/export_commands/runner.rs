@@ -2,10 +2,14 @@ use super::options::ExportOptions;
 use super::workflow::push_export_workflow_notification;
 use crate::app::helpers::plural;
 use crate::app::window::NotatusWindow;
-use gpui::{App, Context, PathPromptOptions, SharedString, Window};
+use gpui::{App, Context, PathPromptOptions, SharedString, Task, Window};
 use gpui_component::WindowExt as _;
 use gpui_component::notification::Notification;
+use notatus_core::Dataset;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 pub(in crate::app) fn export_annotations(
     view: gpui::WeakEntity<NotatusWindow>,
@@ -73,7 +77,33 @@ pub(in crate::app) fn export_annotations(
         .detach();
 }
 
+/// How often the status bar redraws the progress of an export.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+
+/// The export in progress.
+pub(in crate::app) struct ExportJob {
+    /// Images copied so far, written by the export's thread.
+    copied: Arc<AtomicUsize>,
+    total: usize,
+    _export: Task<()>,
+    _redraw: Task<()>,
+}
+
+/// How many of an export's images are copied.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::app) struct ExportProgress {
+    pub(in crate::app) done: usize,
+    pub(in crate::app) total: usize,
+}
+
 impl NotatusWindow {
+    pub(in crate::app) fn export_progress(&self) -> Option<ExportProgress> {
+        self.export_job.as_ref().map(|job| ExportProgress {
+            done: job.copied.load(Ordering::Relaxed),
+            total: job.total,
+        })
+    }
+
     pub(in crate::app) fn is_exporting(&self) -> bool {
         self.export_job.is_some()
     }
@@ -92,20 +122,36 @@ impl NotatusWindow {
             self.status_message = Some("An export is already in progress".to_string());
             return cx.notify();
         }
-        let request = ExportRequest {
-            dataset: self.state.dataset().clone(),
-            options: self.export,
-        };
-        let export = cx
-            .background_executor()
-            .spawn(async move { run_export(request, &output_dir) });
-        self.export_job = Some(cx.spawn_in(window, async move |this, cx| {
-            let result = export.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.finish_export(result, window, cx)
-            });
-        }));
-        self.status_message = Some("Exporting…".to_string());
+        let request = ExportRequest::new(self.state.dataset(), self.export);
+        let total = request.dataset.assets.len();
+        let copied = Arc::new(AtomicUsize::new(0));
+        let export = cx.background_executor().spawn({
+            let copied = copied.clone();
+            async move {
+                run_export(request, &output_dir, |images| {
+                    copied.store(images, Ordering::Relaxed);
+                })
+            }
+        });
+        self.export_job = Some(ExportJob {
+            copied,
+            total,
+            _export: cx.spawn_in(window, async move |this, cx| {
+                let result = export.await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.finish_export(result, window, cx)
+                });
+            }),
+            _redraw: cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(PROGRESS_INTERVAL).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                }
+            }),
+        });
+        self.status_message = None;
         cx.notify();
     }
 
@@ -131,9 +177,27 @@ impl NotatusWindow {
     }
 }
 
+/// The part of a dataset to export, and how.
 struct ExportRequest {
-    dataset: notatus_core::Dataset,
+    dataset: Dataset,
     options: ExportOptions,
+    /// Media left out for not being done.
+    left_out: usize,
+}
+
+impl ExportRequest {
+    fn new(dataset: &Dataset, options: ExportOptions) -> Self {
+        let selected = if options.finished_only {
+            notatus_export::finished_media(dataset)
+        } else {
+            dataset.clone()
+        };
+        Self {
+            left_out: dataset.assets.len() - selected.assets.len(),
+            dataset: selected,
+            options,
+        }
+    }
 }
 
 struct ExportResultNotification;
@@ -165,13 +229,14 @@ fn push_export_error_notification(
     );
 }
 
-fn run_export(mut request: ExportRequest, output_dir: &Path) -> Result<String, String> {
-    let mut left_out = 0;
-    if request.options.finished_only {
-        let selected = notatus_export::finished_media(&request.dataset);
-        left_out = request.dataset.assets.len() - selected.assets.len();
-        request.dataset = selected;
-    }
+/// Writes the chosen formats, calling `on_image` with the number of images
+/// copied so far, and describes what was written.
+fn run_export(
+    request: ExportRequest,
+    output_dir: &Path,
+    on_image: impl FnMut(usize),
+) -> Result<String, String> {
+    let left_out = request.left_out;
     let filter = notatus_export::AnnotationFilter::ready_for_training();
     let mut formats = Vec::new();
     let mut annotation_count = 0;
@@ -179,10 +244,11 @@ fn run_export(mut request: ExportRequest, output_dir: &Path) -> Result<String, S
 
     let mut skipped_polygons = 0;
     if request.options.yolo {
-        let summary = notatus_export::yolo::write_detection_export(
+        let summary = notatus_export::yolo::write_detection_export_with_progress(
             &request.dataset,
             &filter,
             output_dir.join("yolo"),
+            on_image,
         )
         .map_err(|error| error.to_string())?;
         formats.push("YOLO");
@@ -238,7 +304,7 @@ fn run_export(mut request: ExportRequest, output_dir: &Path) -> Result<String, S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use notatus_core::{AnnotationGeometry, AssetStatus, Dataset};
+    use notatus_core::{AnnotationGeometry, AssetStatus};
     use notatus_core::{AnnotationRecord, AssetLocation, AssetRecord, BoundingBox};
 
     fn two_media_dataset() -> Dataset {
@@ -262,15 +328,13 @@ mod tests {
     }
 
     fn request(finished_only: bool) -> ExportRequest {
-        ExportRequest {
-            dataset: two_media_dataset(),
-            options: ExportOptions {
-                yolo: false,
-                coco: true,
-                classifications: false,
-                finished_only,
-            },
-        }
+        let options = ExportOptions {
+            yolo: false,
+            coco: true,
+            classifications: false,
+            finished_only,
+        };
+        ExportRequest::new(&two_media_dataset(), options)
     }
 
     fn exported_images(output: &Path) -> usize {
@@ -284,7 +348,7 @@ mod tests {
     fn finished_only_leaves_out_unfinished_media() {
         let output = tempfile::tempdir().unwrap();
 
-        let summary = run_export(request(true), output.path()).unwrap();
+        let summary = run_export(request(true), output.path(), |_| {}).unwrap();
 
         assert_eq!(exported_images(output.path()), 1);
         assert!(
@@ -297,7 +361,7 @@ mod tests {
     fn exporting_everything_keeps_unfinished_media() {
         let output = tempfile::tempdir().unwrap();
 
-        let summary = run_export(request(false), output.path()).unwrap();
+        let summary = run_export(request(false), output.path(), |_| {}).unwrap();
 
         assert_eq!(exported_images(output.path()), 2);
         assert!(!summary.contains("left out"));

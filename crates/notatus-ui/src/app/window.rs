@@ -1,6 +1,6 @@
 use crate::app::autosave::AutosaveState;
 use crate::app::catalog::CommandStatus;
-use crate::app::export_commands::ExportOptions;
+use crate::app::export_commands::{ExportJob, ExportOptions};
 use crate::app::helpers::hex_color;
 use crate::app::label_picker::LabelPickerState;
 use crate::app::left_dock::MediaListState;
@@ -15,7 +15,7 @@ use crate::{AnnotationTool, UiMutationError, UiState};
 use gpui::prelude::*;
 use gpui::{
     AnyWindowHandle, Context, CursorStyle, Entity, FocusHandle, IntoElement, Pixels, Render,
-    Subscription, Task, Window, div, px,
+    Subscription, Window, div, px,
 };
 use gpui_component::color_picker::{ColorPickerEvent, ColorPickerState};
 use gpui_component::command::CommandState;
@@ -54,8 +54,7 @@ pub(super) struct NotatusWindow {
     pub(super) hovered_annotation: Option<AnnotationId>,
     pub(super) canvas_cursor: Option<CursorStyle>,
     pub(super) export: ExportOptions,
-    /// The export in progress.
-    pub(super) export_job: Option<Task<()>>,
+    pub(super) export_job: Option<ExportJob>,
     pub(super) canvas_image_layout: SharedImageLayout,
     pub(super) focus_handle: FocusHandle,
     pub(super) command_state: Entity<CommandState>,

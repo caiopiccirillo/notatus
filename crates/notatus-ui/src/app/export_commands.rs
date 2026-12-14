@@ -9,5 +9,6 @@ pub(super) use options::ExportFormat;
 pub(super) use options::ExportOptions;
 #[cfg(test)]
 pub(in crate::app) use runner::export_annotations;
+pub(in crate::app) use runner::{ExportJob, ExportProgress};
 #[cfg(test)]
 pub(in crate::app) use workflow::ExportWorkflowIssue;

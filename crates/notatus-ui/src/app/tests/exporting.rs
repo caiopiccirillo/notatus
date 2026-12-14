@@ -84,3 +84,38 @@ fn a_second_export_waits_for_the_first(cx: &mut TestAppContext) {
     assert!(first.path().join("coco").exists());
     assert!(!second.path().join("coco").exists());
 }
+
+#[gpui::test]
+fn exporting_images_counts_them(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let image = dir.path().join("car.png");
+    image::RgbImage::new(8, 8).save(&image).unwrap();
+    let (window, view) = open_test_window(cx);
+
+    cx.update_window(window.into(), |_, window, cx| {
+        view.update(cx, |notatus, cx| {
+            let label = notatus.state.add_label("Car");
+            let asset = notatus
+                .state
+                .add_local_image_asset(image.to_string_lossy(), 8, 8)
+                .unwrap();
+            let bbox = BoundingBox::from_xywh(1.0, 1.0, 4.0, 4.0).unwrap();
+            notatus
+                .state
+                .add_human_bbox(asset, label, bbox, None)
+                .unwrap();
+            notatus.export.finished_only = false;
+            notatus.start_export(dir.path().join("out"), window, cx);
+        });
+    })
+    .unwrap();
+    let progress = view.read_with(cx, |notatus, _| notatus.export_progress().unwrap());
+    assert_eq!((progress.done, progress.total), (0, 1));
+
+    cx.run_until_parked();
+
+    assert!(dir.path().join("out/yolo/images/train/car.png").exists());
+    view.read_with(cx, |notatus, _| {
+        assert!(notatus.export_progress().is_none())
+    });
+}

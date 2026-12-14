@@ -165,6 +165,10 @@ follows the choices as they change. At least one format stays checked. It then
 asks for a folder and writes each chosen format into its own subfolder:
 `yolo/`, `coco/`, and `classification/`. The choices last for the session.
 
+The export runs in the background on a copy of the project as it was when it
+started. The status bar shows how many images have been copied, and one export
+runs at a time.
+
 ## Error Handling
 
 `ExportError` covers:

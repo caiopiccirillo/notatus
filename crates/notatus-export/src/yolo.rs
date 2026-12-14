@@ -91,11 +91,22 @@ pub fn export_detection(
 /// sibling folder and swapped in at the end, so a failure leaves any earlier
 /// export intact and no labels from an earlier export are left behind. An
 /// existing `output_dir` is only replaced when Notatus made it.
-#[tracing::instrument(level = "info", skip_all, fields(output_dir = %output_dir.as_ref().display()))]
 pub fn write_detection_export(
     dataset: &Dataset,
     filter: &AnnotationFilter,
     output_dir: impl AsRef<Path>,
+) -> Result<YoloExportSummary, ExportError> {
+    write_detection_export_with_progress(dataset, filter, output_dir, |_| {})
+}
+
+/// [`write_detection_export`], calling `on_image` with the number of images
+/// copied so far after each one, as copying takes most of the time.
+#[tracing::instrument(level = "info", skip_all, fields(output_dir = %output_dir.as_ref().display()))]
+pub fn write_detection_export_with_progress(
+    dataset: &Dataset,
+    filter: &AnnotationFilter,
+    output_dir: impl AsRef<Path>,
+    mut on_image: impl FnMut(usize),
 ) -> Result<YoloExportSummary, ExportError> {
     let output_dir = output_dir.as_ref();
     let files = export_detection(dataset, filter)?;
@@ -110,7 +121,7 @@ pub fn write_detection_export(
     let mut used_names: BTreeSet<(YoloSplit, String)> = BTreeSet::new();
     let mut splits_used = BTreeSet::new();
     let mut annotation_count = 0;
-    for (asset, file) in dataset.assets.iter().zip(&files) {
+    for (position, (asset, file)) in dataset.assets.iter().zip(&files).enumerate() {
         debug_assert_eq!(asset.id, file.asset_id);
         let split = YoloSplit::of(&asset.split);
         splits_used.insert(split);
@@ -141,6 +152,7 @@ pub fn write_detection_export(
         }
         write_file(&label_dir.join(format!("{stem}.txt")), &contents)?;
         annotation_count += file.contents.lines().count();
+        on_image(position + 1);
     }
 
     let final_dir = absolute(output_dir);
