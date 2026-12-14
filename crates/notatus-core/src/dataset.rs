@@ -19,6 +19,9 @@ pub fn now_utc() -> OffsetDateTime {
 pub struct ProjectManifest {
     pub schema_version: u32,
     pub project: ProjectMetadata,
+    /// Omitted from the saved manifest while it is the default.
+    #[serde(default, skip_serializing_if = "ReviewPolicy::is_default")]
+    pub review: ReviewPolicy,
 }
 
 impl ProjectManifest {
@@ -26,6 +29,7 @@ impl ProjectManifest {
         Self {
             schema_version: CURRENT_SCHEMA_VERSION,
             project: ProjectMetadata::new(name),
+            review: ReviewPolicy::default(),
         }
     }
 }
@@ -401,6 +405,33 @@ pub enum ReviewState {
     Reviewed,
     Accepted,
     Rejected,
+}
+
+/// Whose annotations wait for review before they count as finished.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewPolicy {
+    /// Only what a model suggested. What a person drew or imported counts
+    /// right away.
+    #[default]
+    ModelSuggestions,
+    /// Everything, so a second person checks what the first one drew.
+    Everything,
+}
+
+impl ReviewPolicy {
+    /// Whether a record from `source` in `state` still waits for review.
+    pub fn needs_review(self, source: &AnnotationSource, state: ReviewState) -> bool {
+        state == ReviewState::Draft
+            && match self {
+                Self::ModelSuggestions => matches!(source, AnnotationSource::Model(_)),
+                Self::Everything => true,
+            }
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -882,5 +913,46 @@ mod tests {
             dataset.validate(),
             Err(ValidationError::EmptyProjectName { .. })
         ));
+    }
+
+    #[test]
+    fn the_review_policy_says_whose_drafts_wait() {
+        let human = AnnotationSource::Human { user_id: None };
+        let model = AnnotationSource::Model(ModelProvenance {
+            name: "detector".to_string(),
+            version: None,
+            invocation_id: None,
+            metadata: Metadata::new(),
+        });
+        let suggestions = ReviewPolicy::ModelSuggestions;
+        let everything = ReviewPolicy::Everything;
+
+        assert!(suggestions.needs_review(&model, ReviewState::Draft));
+        assert!(!suggestions.needs_review(&human, ReviewState::Draft));
+        assert!(everything.needs_review(&human, ReviewState::Draft));
+        for decided in [ReviewState::Accepted, ReviewState::Rejected] {
+            assert!(!everything.needs_review(&model, decided));
+        }
+    }
+
+    #[test]
+    fn manifests_saved_before_the_review_policy_still_load() {
+        let manifest = ProjectManifest::new("demo");
+        let json = serde_json::to_value(&manifest).unwrap();
+
+        assert!(json.get("review").is_none(), "the default is left out");
+        let loaded: ProjectManifest = serde_json::from_value(json).unwrap();
+        assert_eq!(loaded.review, ReviewPolicy::ModelSuggestions);
+
+        let checked = ProjectManifest {
+            review: ReviewPolicy::Everything,
+            ..manifest
+        };
+        let json = serde_json::to_value(&checked).unwrap();
+        assert_eq!(json["review"], "everything");
+        assert_eq!(
+            serde_json::from_value::<ProjectManifest>(json).unwrap(),
+            checked
+        );
     }
 }
