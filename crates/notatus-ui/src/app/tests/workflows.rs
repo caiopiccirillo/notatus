@@ -817,3 +817,51 @@ fn marking_media_done_mentions_what_still_waits_for_review(cx: &mut TestAppConte
     cx.simulate_keystrokes(window.into(), "secondary-enter");
     assert_eq!(message(&view, cx), None);
 }
+
+#[gpui::test]
+fn tab_reaches_controls_and_arrows_step_through_annotations(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    let boxes = view.update(cx, |notatus, cx| {
+        let (label, assets) = seed_three_media(notatus);
+        notatus.state.select_asset(assets[0]).unwrap();
+        let boxes = [0.0, 20.0].map(|x| {
+            let bbox = BoundingBox::from_xywh(x, 0.0, 10.0, 10.0).unwrap();
+            notatus
+                .state
+                .add_human_bbox(assets[0], label, bbox, None)
+                .unwrap()
+        });
+        notatus.state.select_annotation(None).unwrap();
+        cx.notify();
+        boxes
+    });
+    cx.run_until_parked();
+    let selected =
+        |cx: &TestAppContext| view.read_with(cx, |notatus, _| notatus.state.selected_annotation());
+
+    cx.simulate_keystrokes(window.into(), "down");
+    assert_eq!(selected(cx), Some(boxes[0]));
+    cx.simulate_keystrokes(window.into(), "s");
+    assert_eq!(selected(cx), Some(boxes[1]));
+    cx.simulate_keystrokes(window.into(), "w");
+    assert_eq!(selected(cx), Some(boxes[0]));
+
+    // Tab leaves the canvas for the controls, where the keys still work. Past
+    // the menus in the title bar, which take Escape for themselves.
+    for _ in 0..crate::app::catalog::GROUPS.len() + 2 {
+        cx.simulate_keystrokes(window.into(), "tab");
+    }
+    assert_eq!(selected(cx), Some(boxes[0]));
+    let canvas_focused = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            view.read(cx).focus_handle.is_focused(window)
+        })
+        .unwrap()
+    };
+    assert!(!canvas_focused(cx));
+    cx.simulate_keystrokes(window.into(), "down");
+    assert_eq!(selected(cx), Some(boxes[1]));
+
+    cx.simulate_keystrokes(window.into(), "escape");
+    assert!(canvas_focused(cx), "Escape comes back");
+}

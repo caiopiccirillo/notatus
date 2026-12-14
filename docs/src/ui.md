@@ -140,6 +140,11 @@ commands, lists only the commands that can run now, ticks toggles that are on,
 says what Undo and Redo will undo or redo, and adds a row per label and per
 media.
 
+Tab moves between the controls, where the bare keys keep working, and Esc
+returns to the canvas. A and D (or
+Left and Right) step through media, W and S (or Up and Down) through the
+annotations on the current one.
+
 Modifier shortcuts are bound with gpui's `secondary` modifier, which is Cmd on
 macOS and Ctrl elsewhere; these docs write them with Ctrl.
 
