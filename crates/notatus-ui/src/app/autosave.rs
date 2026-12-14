@@ -191,7 +191,7 @@ impl NotatusWindow {
     /// Decides whether the window may close right now. When it may not,
     /// [`Self::leave`] closes it once that is safe.
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.autosave.close_confirmed || !self.has_pending_work() {
+        if self.autosave.close_confirmed || !(self.has_pending_work() || self.is_exporting()) {
             return true;
         }
         self.leave(Leave::Close, window, cx);

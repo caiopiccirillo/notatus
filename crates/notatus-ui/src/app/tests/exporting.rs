@@ -119,3 +119,32 @@ fn exporting_images_counts_them(cx: &mut TestAppContext) {
         assert!(notatus.export_progress().is_none())
     });
 }
+
+#[gpui::test]
+fn closing_during_an_export_asks_first(cx: &mut TestAppContext) {
+    let output = tempfile::tempdir().unwrap();
+    let (window, view) = open_test_window(cx);
+
+    let may_close = cx
+        .update_window(window.into(), |_, window, cx| {
+            view.update(cx, |notatus, cx| {
+                seed_finished_media(notatus);
+                let revision = notatus.state.revision();
+                notatus.state.mark_revision_saved(revision);
+                notatus.start_export(output.path().to_path_buf(), window, cx);
+                notatus.should_close(window, cx)
+            })
+        })
+        .unwrap();
+
+    assert!(!may_close);
+    let asked = cx
+        .update_window(window.into(), |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(asked);
+
+    // Confirming stops the export and closes, as nothing is unsaved.
+    cx.simulate_keystrokes(window.into(), "enter");
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty());
+}

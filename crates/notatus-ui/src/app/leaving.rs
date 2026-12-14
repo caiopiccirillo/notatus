@@ -45,6 +45,11 @@ impl NotatusWindow {
     /// everything is saved, after a save when the project has a folder, and
     /// after asking when it has none.
     pub(super) fn leave(&mut self, leave: Leave, window: &mut Window, cx: &mut Context<Self>) {
+        // Another project can replace this one while its copy is exported,
+        // but the export ends with the window.
+        if leave == Leave::Close && self.is_exporting() {
+            return self.confirm_stop_export(window, cx);
+        }
         if !self.has_pending_work() {
             return self.go_on_to(leave, cx);
         }
@@ -71,6 +76,32 @@ impl NotatusWindow {
         // The pickers update this view, so wait for this update to end.
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, cx| start_picker(view, window, cx));
+        });
+    }
+
+    fn confirm_stop_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let view = cx.weak_entity();
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let view = view.clone();
+            dialog
+                .confirm()
+                .title("Stop the export?")
+                .child("An export is still running, and closing the window stops it.")
+                .button_props(
+                    DialogButtonProps::default()
+                        .ok_text("Stop and close")
+                        .cancel_text("Keep exporting"),
+                )
+                .on_ok(move |_, window, cx| {
+                    // Leaving may ask about unsaved work next, so this
+                    // dialog has to be gone first.
+                    window.close_dialog(cx);
+                    let _ = view.update(cx, |notatus, cx| {
+                        notatus.export_job = None;
+                        notatus.leave(Leave::Close, window, cx);
+                    });
+                    false
+                })
         });
     }
 
