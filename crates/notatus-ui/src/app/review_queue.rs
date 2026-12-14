@@ -269,7 +269,7 @@ fn queue_button(
     disabled: bool,
 ) -> Button {
     Button::new(id)
-        .xsmall()
+        .small()
         .ghost()
         .icon(Icon::new(icon))
         .disabled(disabled)

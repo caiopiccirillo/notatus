@@ -43,7 +43,7 @@ impl NotatusWindow {
             .when(self.state.selected_asset().is_some(), |side| {
                 side.child(
                     Button::new("status-zoom")
-                        .xsmall()
+                        .small()
                         .ghost()
                         .label(format!("{:.0}%", self.tools.viewport.zoom * 100.0))
                         .tooltip_with_action("Fit image", &FitCanvas, Some(actions::CONTEXT))
@@ -96,7 +96,7 @@ impl NotatusWindow {
             .when(has_asset, |row| {
                 row.child(
                     Button::new("status-done")
-                        .xsmall()
+                        .small()
                         .icon(Icon::new(IconName::CircleCheck))
                         .label(if done { "Done" } else { "Mark done" })
                         .selected(done)
@@ -111,7 +111,7 @@ impl NotatusWindow {
                 )
                 .child(
                     Button::new("status-done-next")
-                        .xsmall()
+                        .small()
                         .ghost()
                         .label("Done & next")
                         .tooltip_with_action(
@@ -153,7 +153,7 @@ fn action_button<A: Action>(
     action: A,
 ) -> Button {
     Button::new(id)
-        .xsmall()
+        .small()
         .ghost()
         .icon(Icon::new(icon))
         .tooltip_with_action(tooltip, &action, Some(actions::CONTEXT))
@@ -208,7 +208,7 @@ fn model_progress(progress: ModelProgress) -> impl IntoElement {
         ))
         .child(
             Button::new("model-stop")
-                .xsmall()
+                .small()
                 .ghost()
                 .icon(Icon::new(gpui_kit_assets::IconName::CircleStop))
                 .tooltip("Stop after the current image")

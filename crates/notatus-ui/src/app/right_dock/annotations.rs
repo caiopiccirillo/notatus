@@ -261,8 +261,8 @@ fn annotation_label_menu(
 }
 
 /// Accept and reject toggles, with the icons the Review menu gives them, so
-/// neither reads as "done" or "remove". Pressing the active one returns the annotation
-/// to draft.
+/// neither reads as "done" or "remove". Pressing the active one resets the
+/// review.
 fn review_buttons(
     annotation: &AnnotationRecord,
     view: gpui::WeakEntity<NotatusWindow>,
@@ -274,7 +274,7 @@ fn review_buttons(
         let view = view.clone();
         let active = current == state;
         Button::new(record_element_id(kind, uuid))
-            .xsmall()
+            .small()
             .ghost()
             .icon(Icon::new(icon))
             .selected(active)
@@ -290,7 +290,7 @@ fn review_buttons(
     };
     div()
         .flex()
-        .gap(px(2.0))
+        .gap_1()
         .child(button(
             "annotation-accept",
             ReviewState::Accepted,
@@ -348,7 +348,7 @@ fn classification_label_menu(
     view: gpui::WeakEntity<NotatusWindow>,
 ) -> impl IntoElement {
     Button::new("classification-label-menu")
-        .xsmall()
+        .small()
         .ghost()
         .icon(Icon::new(IconName::Plus))
         .tooltip("Add image label")
