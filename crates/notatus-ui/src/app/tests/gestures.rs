@@ -3,7 +3,10 @@
 use super::support::open_test_window;
 use crate::AnnotationTool;
 use crate::app::window::NotatusWindow;
-use gpui::{Modifiers, MouseButton, MouseDownEvent, Pixels, TestAppContext, VisualTestContext, px};
+use gpui::{
+    KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, Pixels,
+    TestAppContext, VisualTestContext, px,
+};
 use notatus_core::{AnnotationGeometry, BoundingBox};
 
 struct Canvas {
@@ -247,6 +250,12 @@ impl Canvas {
             notatus.tools.draw_polygon.is_some()
         })
     }
+
+    fn pan(&mut self) -> (f32, f32) {
+        self.view.update(&mut self.cx, |notatus, _| {
+            (notatus.tools.viewport.pan_x, notatus.tools.viewport.pan_y)
+        })
+    }
 }
 
 #[gpui::test]
@@ -293,4 +302,34 @@ fn clicking_the_first_point_closes_a_polygon(cx: &mut TestAppContext) {
     canvas.view.update(&mut canvas.cx, |notatus, _| {
         assert_eq!(notatus.tools.viewport.zoom, 0.9);
     });
+}
+
+#[gpui::test]
+fn holding_space_drags_the_view_instead_of_drawing(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let space = Keystroke::parse("space").unwrap();
+    canvas.cx.simulate_event(KeyDownEvent {
+        keystroke: space.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    let start = canvas.screen((50.0, 50.0));
+    let end = start + gpui::point(px(-30.0), px(12.0));
+
+    let (left, none) = (MouseButton::Left, Modifiers::none());
+    canvas.cx.simulate_mouse_move(start, None, none);
+    canvas.cx.simulate_mouse_down(start, left, none);
+    canvas.cx.simulate_mouse_move(end, left, none);
+    canvas.cx.simulate_mouse_up(end, left, none);
+    canvas.cx.run_until_parked();
+    assert!(canvas.boxes().is_empty());
+
+    // Released: the same drag draws again.
+    let held = canvas.pan();
+    canvas.cx.simulate_event(KeyUpEvent { keystroke: space });
+    let inside = canvas.screen((70.0, 70.0));
+    canvas.drag_and_release(MouseButton::Left, (40.0, 40.0), (70.0, 70.0), inside);
+    assert_eq!(canvas.boxes().len(), 1);
+    assert_eq!(held, (-30.0, 12.0));
+    assert_eq!(canvas.pan(), held);
 }

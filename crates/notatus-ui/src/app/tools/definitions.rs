@@ -17,7 +17,7 @@ pub(in crate::app) fn canvas_tool_definitions() -> [CanvasToolDefinition; 3] {
             tool: AnnotationTool::DrawBox,
             id: "tool-draw-box",
             label: "Box",
-            tooltip: "Draw boxes on empty space, drag boxes to edit (alt: always draw)",
+            tooltip: "Draw boxes on empty space, drag boxes to edit (alt: always draw, space: pan)",
             action: &crate::app::actions::BoxTool,
             icon: gpui_kit_assets::IconName::VectorSquare,
         },

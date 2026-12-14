@@ -62,7 +62,11 @@ impl NotatusWindow {
             .collect();
         let active_tool = self.state.active_tool();
         let viewport = self.tools.viewport;
-        let canvas_cursor = self.canvas_cursor;
+        let canvas_cursor = if self.tools.space_held && self.tools.pan.is_none() {
+            Some(gpui::CursorStyle::OpenHand)
+        } else {
+            self.canvas_cursor
+        };
         let has_media = !self.state.dataset().assets.is_empty();
         let preview_color = self
             .selected_label()

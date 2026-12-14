@@ -197,6 +197,7 @@ live in the app layer, and completed changes go through `UiState`.
   double-click closes the shape; Backspace takes back the last point.
 - Select (V) selects, moves, and resizes without drawing, and pans on empty
   space.
+- Dragging with the middle button, or with Space held, pans in every tool.
 - The scroll wheel zooms around the pointer, up to 32 times the fit-to-view
   size; F or a double-click fits the image again, and Ctrl+1 shows one image
   pixel per screen pixel, which the status bar calls 100%.

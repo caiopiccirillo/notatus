@@ -23,7 +23,7 @@ pub(super) fn attach_canvas_interactions(
     annotations: Vec<AnnotationOverlay>,
 ) -> gpui::Stateful<gpui::Div> {
     let zoom_view = view.clone();
-    let canvas = attach_middle_pan(canvas, view.clone());
+    let canvas = attach_pan(canvas, view.clone());
     let canvas = attach_pointer_tracking(canvas, view.clone(), shared_image_layout.clone());
     canvas
         .when(matches!(active_tool, AnnotationTool::DrawBox), |canvas| {
@@ -535,8 +535,9 @@ fn attach_pointer_tracking(
         })
 }
 
-/// Middle-drag pans the view in every tool.
-fn attach_middle_pan(
+/// Dragging with the middle button, or with the left while Space is held,
+/// pans the view in every tool.
+fn attach_pan(
     canvas: gpui::Stateful<gpui::Div>,
     view: gpui::WeakEntity<NotatusWindow>,
 ) -> gpui::Stateful<gpui::Div> {
@@ -544,17 +545,23 @@ fn attach_middle_pan(
     let view_move = view.clone();
     let view_up = view;
     canvas
-        .on_mouse_down(
-            gpui::MouseButton::Middle,
-            move |event: &MouseDownEvent, _, cx| {
-                let _ = view_down.update(cx, |notatus, cx| {
+        // Captured, so a press that pans never reaches the active tool.
+        .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
+            let _ = view_down.update(cx, |notatus, cx| {
+                let pans = match event.button {
+                    gpui::MouseButton::Middle => true,
+                    gpui::MouseButton::Left => notatus.tools.space_held,
+                    _ => false,
+                };
+                if pans {
                     notatus.tools.begin_pan(event.position);
                     notatus.set_canvas_cursor(Some(gpui::CursorStyle::ClosedHand), cx);
-                });
-            },
-        )
+                    cx.stop_propagation();
+                }
+            });
+        })
         .on_mouse_move(move |event: &MouseMoveEvent, _, cx| {
-            if event.pressed_button != Some(gpui::MouseButton::Middle) {
+            if event.pressed_button.is_none() {
                 return;
             }
             let _ = view_move.update(cx, |notatus, cx| {
@@ -565,7 +572,9 @@ fn attach_middle_pan(
             });
         })
         .on_mouse_up(gpui::MouseButton::Middle, end_pan(view_up.clone()))
-        .on_mouse_up_out(gpui::MouseButton::Middle, end_pan(view_up))
+        .on_mouse_up_out(gpui::MouseButton::Middle, end_pan(view_up.clone()))
+        .on_mouse_up(gpui::MouseButton::Left, end_pan(view_up.clone()))
+        .on_mouse_up_out(gpui::MouseButton::Left, end_pan(view_up))
 }
 
 fn end_pan(
@@ -606,6 +615,22 @@ fn apply_canvas_zoom(
 }
 
 impl NotatusWindow {
+    /// Space makes the left button pan while it is held. Not in the middle
+    /// of a drag, which keeps the meaning it started with.
+    pub(in crate::app) fn hold_space(&mut self, cx: &mut Context<Self>) {
+        let dragging = self.tools.draw_box.is_some() || self.tools.bbox_edit.is_some();
+        if !dragging && !self.tools.space_held {
+            self.tools.space_held = true;
+            cx.notify();
+        }
+    }
+
+    pub(in crate::app) fn release_space(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.tools.space_held) {
+            cx.notify();
+        }
+    }
+
     /// Whether a click at `position` lands on the first point of a polygon
     /// that has enough points to close.
     fn closes_polygon(&self, position: Point<Pixels>, image_bounds: Bounds<Pixels>) -> bool {
