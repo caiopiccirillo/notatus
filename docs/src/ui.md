@@ -121,8 +121,9 @@ in memory or backed by a local folder.
 ## Status Bar
 
 The status bar keeps the media navigation centered under the canvas: previous
-and next, the media's position and how many are done, and marking the media
-done. Annotation and review counts stay in the Annotations tab. Its left
+and next, the media's position, how many are done as a number and a bar, and
+marking the media done. "Done & next", which finishes an image and opens the
+next one, is the main button. Annotation and review counts stay in the Annotations tab. Its left
 side shows the last command's feedback; its right side shows a running model's
 progress, with a stop button, and the zoom level, which fits the image when
 clicked.

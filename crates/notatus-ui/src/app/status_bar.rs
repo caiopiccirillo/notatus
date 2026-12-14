@@ -86,7 +86,19 @@ impl NotatusWindow {
                 "Previous media",
                 PreviousMedia,
             ))
-            .child(div().px_1().child(progress))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .child(progress)
+                    .child(progress_bar(
+                        "media-progress-bar",
+                        self.state.index().done_media,
+                        self.state.dataset().assets.len(),
+                    )),
+            )
             .child(action_button(
                 "status-next",
                 IconName::ChevronRight,
