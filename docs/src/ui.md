@@ -78,6 +78,8 @@ the top of the file:
 - `media_import.rs`: importing files and folders
 - `model_run.rs`, `runner_settings.rs`: running models and remembering each
   project's runner
+- `user_files.rs`: reading and writing the settings kept in the user's config
+  folder
 - `review_queue.rs`: accepting and rejecting, stepping through the queue across
   media, and the queue's filter
 - `export_commands/`: the export dialog and writing exports

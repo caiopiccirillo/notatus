@@ -36,6 +36,7 @@ mod shortcuts;
 mod status_bar;
 mod titlebar;
 mod tools;
+mod user_files;
 mod view_options;
 mod window;
 

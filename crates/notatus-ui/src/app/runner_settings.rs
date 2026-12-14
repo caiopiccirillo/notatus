@@ -6,10 +6,11 @@
 //! folder instead, keyed by project ID, and a project starts with no runner
 //! until its user picks one.
 
+use crate::app::user_files;
 use notatus_core::ProjectId;
 use notatus_infer::ExternalModelSpec;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const FILE_NAME: &str = "model-runners.json";
 
@@ -21,24 +22,15 @@ pub(super) struct RunnerSettings {
 
 impl RunnerSettings {
     /// The user's settings, or session-only settings when there is no config
-    /// folder. Tests never touch the real one.
+    /// folder.
     pub(super) fn for_user() -> Self {
-        let path = if cfg!(test) {
-            None
-        } else {
-            config_dir().map(|dir| dir.join("notatus").join(FILE_NAME))
-        };
-        Self::at(path)
+        Self::at(user_files::path(FILE_NAME))
     }
 
     /// Settings saved at `path`, reading what is already there. A missing or
     /// unreadable file starts empty.
     pub(super) fn at(path: Option<PathBuf>) -> Self {
-        let runners = path
-            .as_deref()
-            .and_then(|path| std::fs::read(path).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let runners = path.as_deref().map(user_files::load).unwrap_or_default();
         Self { path, runners }
     }
 
@@ -54,35 +46,9 @@ impl RunnerSettings {
     ) -> std::io::Result<()> {
         self.runners.insert(project, spec);
         match &self.path {
-            Some(path) => save(path, &self.runners),
+            Some(path) => user_files::save(path, &self.runners),
             None => Ok(()),
         }
-    }
-}
-
-/// Writes the settings through a temporary file, so a crash cannot leave
-/// them half written.
-fn save(path: &Path, runners: &BTreeMap<ProjectId, ExternalModelSpec>) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let json = serde_json::to_vec_pretty(runners).map_err(std::io::Error::other)?;
-    let temp = path.with_extension("json.tmp");
-    std::fs::write(&temp, json)?;
-    std::fs::rename(&temp, path)
-}
-
-/// The platform's folder for per-user settings.
-fn config_dir() -> Option<PathBuf> {
-    let env = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    if cfg!(target_os = "windows") {
-        env("APPDATA").map(PathBuf::from)
-    } else if cfg!(target_os = "macos") {
-        env("HOME").map(|home| PathBuf::from(home).join("Library/Application Support"))
-    } else {
-        env("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| env("HOME").map(|home| PathBuf::from(home).join(".config")))
     }
 }
 
@@ -112,19 +78,5 @@ mod tests {
         assert_eq!(reloaded.get(first), Some(&spec("/opt/yolo")));
         assert_eq!(reloaded.get(second), Some(&spec("/opt/sam")));
         assert_eq!(reloaded.get(ProjectId::new()), None);
-    }
-
-    #[test]
-    fn an_unreadable_file_starts_empty() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("model-runners.json");
-        std::fs::write(&path, "not json").unwrap();
-
-        assert_eq!(RunnerSettings::at(Some(path)).runners.len(), 0);
-    }
-
-    #[test]
-    fn tests_never_use_the_real_settings() {
-        assert_eq!(RunnerSettings::for_user().path, None);
     }
 }
