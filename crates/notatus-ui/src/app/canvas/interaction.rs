@@ -8,8 +8,8 @@ use crate::app::tools::{BboxEditMode, cursor_for_edit_mode, cursor_for_resize_ha
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{
-    App, Bounds, Context, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent,
-    Window,
+    App, Bounds, Context, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point,
+    ScrollEvent, TouchPhase, Window,
 };
 use gpui_component::WindowExt as _;
 use gpui_component::notification::Notification;
@@ -22,7 +22,8 @@ pub(super) fn attach_canvas_interactions(
     shared_image_layout: SharedImageLayout,
     annotations: Vec<AnnotationOverlay>,
 ) -> gpui::Stateful<gpui::Div> {
-    let zoom_view = view.clone();
+    let scroll_view = view.clone();
+    let pinch_view = view.clone();
     let canvas = attach_pan(canvas, view.clone());
     let canvas = attach_pointer_tracking(canvas, view.clone(), shared_image_layout.clone());
     canvas
@@ -49,8 +50,9 @@ pub(super) fn attach_canvas_interactions(
             )
         })
         .on_scroll(move |event: &ScrollEvent, window, cx| {
-            apply_canvas_zoom(&zoom_view, event, window, cx);
+            scroll_canvas(&scroll_view, event, window, cx);
         })
+        .on_pinch(move |event: &PinchEvent, _, cx| pinch_canvas(&pinch_view, event, cx))
 }
 
 /// The box tool doubles as the select tool: pressing on a shape selects it
@@ -589,33 +591,74 @@ fn end_pan(
     }
 }
 
-fn apply_canvas_zoom(
+/// A mouse wheel zooms. Two fingers on a trackpad pan, as they scroll
+/// everywhere else, and zoom with Ctrl held (Cmd on macOS).
+fn scroll_canvas(
     view: &gpui::WeakEntity<NotatusWindow>,
     event: &ScrollEvent,
     window: &mut Window,
     cx: &mut App,
 ) {
     let delta = event.delta.pixel_delta(window.line_height());
-    let dy: f32 = delta.y.into();
-    if dy.abs() < f32::EPSILON {
-        return;
-    }
-    // Up, which scrolls towards earlier content, brings the image closer.
-    let factor = if dy > 0.0 { 1.1 } else { 1.0 / 1.1 };
+    let dy = f32::from(delta.y);
+    // Only trackpads report exact pixels; wheels report lines.
+    let trackpad = event.delta.precise();
     let _ = view.update(cx, |notatus, cx| {
-        if let Some(layout) = *notatus.canvas_image_layout.borrow() {
-            notatus
-                .tools
-                .viewport
-                .zoom_at(event.position, layout.fit_bounds, factor);
-        } else {
-            notatus.tools.viewport.zoom_by(factor);
+        if trackpad && !event.modifiers.secondary(cx) {
+            notatus.tools.viewport.pan_x += f32::from(delta.x);
+            notatus.tools.viewport.pan_y += dy;
+            cx.notify();
+        } else if dy != 0.0 {
+            // Up, which scrolls towards earlier content, brings the image
+            // closer. A wheel zooms by a fixed step, a trackpad by distance.
+            let factor = match trackpad {
+                true => (dy * TRACKPAD_ZOOM_PER_PX).exp(),
+                false if dy > 0.0 => 1.1,
+                false => 1.0 / 1.1,
+            };
+            notatus.zoom_canvas_at(event.position, factor, cx);
         }
-        cx.notify();
+    });
+}
+
+/// How fast two fingers zoom: about 1.6 times for every 100 pixels.
+const TRACKPAD_ZOOM_PER_PX: f32 = 0.005;
+
+/// Scales the image with the distance between two fingers.
+fn pinch_canvas(view: &gpui::WeakEntity<NotatusWindow>, event: &PinchEvent, cx: &mut App) {
+    let _ = view.update(cx, |notatus, cx| {
+        if event.phase == TouchPhase::Started {
+            notatus.tools.pinch_scale = None;
+        }
+        // Each event adds to the scale the gesture started from.
+        let before = notatus.tools.pinch_scale.unwrap_or(1.0);
+        let scale = (before + event.delta).max(0.05);
+        notatus.tools.pinch_scale = Some(scale);
+        if scale != before {
+            notatus.zoom_canvas_at(event.position, scale / before, cx);
+        }
     });
 }
 
 impl NotatusWindow {
+    /// Zooms by `factor`, keeping what is under `position` in place.
+    pub(in crate::app) fn zoom_canvas_at(
+        &mut self,
+        position: Point<Pixels>,
+        factor: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let layout = *self.canvas_image_layout.borrow();
+        match layout {
+            Some(layout) => self
+                .tools
+                .viewport
+                .zoom_at(position, layout.fit_bounds, factor),
+            None => self.tools.viewport.zoom_by(factor),
+        }
+        cx.notify();
+    }
+
     /// Space makes the left button pan while it is held. Not in the middle
     /// of a drag, which keeps the meaning it started with.
     pub(in crate::app) fn hold_space(&mut self, cx: &mut Context<Self>) {
