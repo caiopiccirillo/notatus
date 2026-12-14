@@ -2,6 +2,7 @@
 //! project, so opening someone else's project changes nothing here.
 
 use crate::app::user_files;
+use crate::app::view_options::CanvasViewOptions;
 use gpui_component::ThemeMode;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -15,6 +16,7 @@ const FILE_NAME: &str = "preferences.json";
 pub(super) struct Preferences {
     /// The theme chosen over the system's, if one was.
     pub(super) theme: Option<ThemeMode>,
+    pub(super) view: CanvasViewOptions,
 }
 
 impl Preferences {

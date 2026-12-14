@@ -36,3 +36,24 @@ fn a_chosen_theme_outlasts_the_session(cx: &mut TestAppContext) {
     assert!(!cx.update(|cx| cx.theme().is_dark()));
     assert_eq!(remembered(), None);
 }
+
+#[gpui::test]
+fn view_options_are_remembered_except_hiding(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preferences.json");
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, _| {
+        notatus.preferences = UserPreferences::at(Some(path.clone()));
+    });
+
+    // Crosshair on, label names off, annotations hidden.
+    cx.simulate_keystrokes(window.into(), "c shift-l h");
+
+    let next = UserPreferences::at(Some(path)).get().view;
+    assert!(next.crosshair);
+    assert!(!next.show_labels);
+    assert!(
+        !next.hide_annotations,
+        "a project must not open looking empty"
+    );
+}

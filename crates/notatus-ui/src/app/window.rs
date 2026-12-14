@@ -91,10 +91,13 @@ impl NotatusWindow {
             ColorPickerState::new(window, cx).default_value(hex_color(DEFAULT_LABEL_COLOR))
         });
         let command_state = cx.new(|cx| CommandState::new(window, cx));
+        let preferences = UserPreferences::for_user();
+        let view_options = preferences.get().view;
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let (label_picker, label_picker_subscription) = Self::new_label_picker(window, cx);
-        let (opacity_slider, opacity_subscription) = Self::new_opacity_slider(window, cx);
+        let (opacity_slider, opacity_subscription) =
+            Self::new_opacity_slider(view_options.fill_opacity, window, cx);
         let (media_list, media_list_subscription) = Self::new_media_list(window, cx);
         project_name_input.update(cx, |input, cx| {
             input.set_value(state.dataset().manifest.project.name.clone(), window, cx);
@@ -181,13 +184,13 @@ impl NotatusWindow {
             window_handle: window.window_handle(),
             model_run: Default::default(),
             runner_settings: RunnerSettings::for_user(),
-            preferences: UserPreferences::for_user(),
+            preferences,
             label_picker,
             label_picker_synced: None,
             name_inputs_synced: None,
             media_list,
             media_list_synced: None,
-            view_options: Default::default(),
+            view_options,
             opacity_slider,
             menus_synced: None,
             app_menu_bar: menus::IN_TITLE_BAR.then(|| AppMenuBar::new(cx)),
