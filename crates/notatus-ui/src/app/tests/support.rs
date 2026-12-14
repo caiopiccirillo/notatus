@@ -2,7 +2,7 @@
 
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
-use gpui::{TestAppContext, WindowHandle, WindowOptions};
+use gpui::{TestAppContext, WindowHandle};
 use gpui_component::Root;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -12,16 +12,13 @@ use std::rc::Rc;
 pub(in crate::app) fn open_test_window(
     cx: &mut TestAppContext,
 ) -> (WindowHandle<Root>, gpui::Entity<NotatusWindow>) {
+    cx.update(crate::app::init);
     let view_slot = Rc::new(RefCell::new(None));
     let slot = view_slot.clone();
-    let window = cx.update(|cx| {
-        crate::app::init(cx);
-        cx.open_window(WindowOptions::default(), |window, cx| {
-            let view = cx.new(|cx| NotatusWindow::new(window, cx));
-            *slot.borrow_mut() = Some(view.clone());
-            cx.new(|cx| Root::new(view, window, cx))
-        })
-        .unwrap()
+    let window = cx.add_window(|window, cx| {
+        let view = cx.new(|cx| NotatusWindow::new(window, cx));
+        *slot.borrow_mut() = Some(view.clone());
+        Root::new(view, window, cx)
     });
     cx.run_until_parked();
     let view = view_slot.borrow_mut().take().expect("window view");

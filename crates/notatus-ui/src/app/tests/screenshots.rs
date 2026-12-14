@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 fn headless_cx() -> HeadlessAppContext {
-    let text_system = Arc::new(gpui_wgpu::CosmicTextSystem::new("Noto Sans"));
+    let text_system = Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new("Noto Sans"));
     let cx = HeadlessAppContext::with_platform(
         text_system,
         Arc::new(crate::app::assets::AppAssets),

@@ -19,17 +19,17 @@ notatus-telemetry.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-# GPUI is published by the gpui-kit project as a `gpui-pre-*` snapshot family.
-# These versions must match the exact pin used by gpui-component.
-gpui = { package = "gpui-pre", version = "=0.3.12", optional = true }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["font-kit", "x11", "wayland", "runtime_shaders"], optional = true }
-gpui-component = { version = "0.9.1", optional = true }
-gpui-kit-assets = { version = "0.9.1", optional = true }
+# gpui-component pins one exact GPUI release, so these versions must match its
+# pin: a different one would build two copies of GPUI with incompatible types.
+gpui = { version = "=0.3.0", optional = true }
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "x11", "wayland", "runtime_shaders"], optional = true }
+gpui-component = { version = "1.0.0", optional = true }
+gpui-kit-assets = { version = "1.0.0", optional = true }
 image = { version = "0.25.10", optional = true }
 
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12", features = ["test-support"] }
-gpui_wgpu = { package = "gpui-pre-wgpu", version = "=0.3.12", features = ["test-support"] }
-gpui-component = { version = "0.9.1", features = ["test-support"] }
+gpui = { version = "=0.3.0", features = ["test-support"] }
+gpui_platform = { version = "=0.3.0", features = ["test-support"] }
+gpui_renderer_wgpu = { version = "=0.3.0", features = ["test-support"] }
+gpui-component = { version = "1.0.0", features = ["test-support"] }
 tempfile.workspace = true
