@@ -1,5 +1,6 @@
 use crate::app::helpers::{
-    hex_color, label_color_button, label_swatch, plural, record_element_id, sidebar_count,
+    annotation_count_label, hex_color, label_color_button, label_swatch, plural, record_element_id,
+    sidebar_count,
 };
 use crate::app::window::NotatusWindow;
 use crate::app::{DEFAULT_LABEL_COLOR, LABEL_COLORS};
@@ -173,15 +174,13 @@ fn label_menu(
 ) -> PopupMenu {
     let LabelMenuContext {
         label_id,
-        label_name,
         label_color,
-        annotation_count,
         view,
+        ..
     } = context;
     let rename_view = view.clone();
     let custom_color_view = view.clone();
     let remove_view = view.clone();
-    let remove_label_name = label_name.clone();
     let selected_color = label_color
         .as_deref()
         .unwrap_or(DEFAULT_LABEL_COLOR)
@@ -211,14 +210,7 @@ fn label_menu(
         PopupMenuItem::new("Remove label")
             .icon(Icon::new(IconName::Delete))
             .on_click(move |_, window, cx| {
-                remove_label_or_confirm(
-                    remove_view.clone(),
-                    label_id,
-                    remove_label_name.clone(),
-                    annotation_count,
-                    window,
-                    cx,
-                );
+                remove_label_or_confirm(remove_view.clone(), label_id, window, cx);
             }),
     )
 }
@@ -305,32 +297,38 @@ fn default_label_colors() -> Vec<gpui::Hsla> {
     LABEL_COLORS.iter().map(|color| hex_color(color)).collect()
 }
 
+/// Removes a label nothing uses, and asks first when records go with it.
 fn remove_label_or_confirm(
     view: gpui::WeakEntity<NotatusWindow>,
     label_id: LabelId,
-    label_name: String,
-    annotation_count: usize,
     window: &mut Window,
     cx: &mut App,
 ) {
-    if annotation_count == 0 {
+    // Counted now rather than when the menu opened, so it is never stale.
+    let question = view
+        .update(cx, |notatus, _| {
+            let index = notatus.state.index();
+            removal_question(
+                &notatus.state.dataset().label_by_id(label_id)?.name,
+                index.label_annotation_count(label_id),
+                index.label_classification_count(label_id),
+            )
+        })
+        .ok()
+        .flatten();
+    let Some(question) = question else {
         let _ = view.update(cx, |notatus, cx| {
             notatus.remove_label(label_id, cx);
         });
         return;
-    }
+    };
 
     window.open_alert_dialog(cx, move |dialog, _, _| {
         let remove_view = view.clone();
-        let message = format!(
-            "Removing \"{label_name}\" will also remove {annotation_count} annotation{}.",
-            plural(annotation_count)
-        );
-
         dialog
             .confirm()
             .title("Remove label?")
-            .child(message)
+            .child(question.clone())
             .button_props(
                 DialogButtonProps::default()
                     .ok_text("Remove label")
@@ -344,4 +342,74 @@ fn remove_label_or_confirm(
                 true
             })
     });
+}
+
+/// What removing a label takes with it, or `None` when nothing uses it.
+fn removal_question(name: &str, annotations: usize, image_labels: usize) -> Option<String> {
+    let annotations = (annotations > 0).then(|| annotation_count_label(annotations));
+    let image_labels =
+        (image_labels > 0).then(|| format!("{image_labels} image label{}", plural(image_labels)));
+    let removed = match (annotations, image_labels) {
+        (Some(annotations), Some(image_labels)) => format!("{annotations} and {image_labels}"),
+        (Some(one), None) | (None, Some(one)) => one,
+        (None, None) => return None,
+    };
+    Some(format!("Removing \"{name}\" also removes {removed}."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::tests::support::open_test_window;
+    use gpui::TestAppContext;
+
+    #[test]
+    fn the_question_names_everything_that_goes() {
+        let question = |annotations, image_labels| {
+            removal_question("Car", annotations, image_labels).unwrap_or_default()
+        };
+
+        assert_eq!(question(0, 0), "");
+        assert_eq!(
+            question(2, 0),
+            "Removing \"Car\" also removes 2 annotations."
+        );
+        assert_eq!(
+            question(0, 1),
+            "Removing \"Car\" also removes 1 image label."
+        );
+        assert_eq!(
+            question(1, 3),
+            "Removing \"Car\" also removes 1 annotation and 3 image labels."
+        );
+    }
+
+    #[gpui::test]
+    fn removing_a_label_only_images_carry_asks_first(cx: &mut TestAppContext) {
+        let (window, view) = open_test_window(cx);
+        let label = view.update(cx, |notatus, _| {
+            let label = notatus.state.add_label("Outdoor");
+            let asset = notatus
+                .state
+                .add_local_image_asset("/tmp/notatus-test.png", 100, 100)
+                .unwrap();
+            notatus
+                .state
+                .toggle_image_classification(asset, label)
+                .unwrap();
+            label
+        });
+
+        let asked = cx
+            .update_window(window.into(), |_, window, cx| {
+                remove_label_or_confirm(view.downgrade(), label, window, cx);
+                window.has_active_dialog(cx)
+            })
+            .unwrap();
+
+        assert!(asked);
+        view.read_with(cx, |notatus, _| {
+            assert_eq!(notatus.state.dataset().labels.len(), 1);
+        });
+    }
 }

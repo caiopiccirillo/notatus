@@ -21,6 +21,7 @@ pub struct DatasetIndex {
     classifications_by_asset: HashMap<AssetId, Vec<usize>>,
     drafts_by_asset: HashMap<AssetId, usize>,
     annotations_by_label: HashMap<LabelId, usize>,
+    classifications_by_label: HashMap<LabelId, usize>,
     /// Media marked done.
     pub done_media: usize,
     /// Annotations nobody has reviewed yet.
@@ -66,6 +67,10 @@ impl DatasetIndex {
                 .entry(classification.asset_id)
                 .or_default()
                 .push(position);
+            *index
+                .classifications_by_label
+                .entry(classification.label_id)
+                .or_default() += 1;
         }
         index
     }
@@ -80,6 +85,14 @@ impl DatasetIndex {
 
     pub fn label_annotation_count(&self, label_id: LabelId) -> usize {
         self.annotations_by_label
+            .get(&label_id)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// How many media carry the label as a whole.
+    pub fn label_classification_count(&self, label_id: LabelId) -> usize {
+        self.classifications_by_label
             .get(&label_id)
             .copied()
             .unwrap_or(0)
