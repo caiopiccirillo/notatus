@@ -29,7 +29,7 @@ parallel representations.
 - A virtualized media list with search and status filters, for projects with
   thousands of images.
 - Model pre-annotation through external runner processes, with suggestions
-  kept as drafts until a person reviews them.
+  kept apart until a person reviews them.
 - YOLO detection import and export (Ultralytics layout), COCO detection
   export, and image classification export, leaving out unreviewed model
   suggestions and, by default, unfinished media.

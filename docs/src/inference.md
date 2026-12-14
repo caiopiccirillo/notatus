@@ -15,7 +15,7 @@ be a runner.
    marked done. The status bar shows a progress bar and how many suggestions
    have arrived; its stop button, or **Model → Stop**, stops after the current
    image.
-3. Suggestions appear as drafts whose tags show the model's confidence
+3. Suggestions appear with a dashed outline and the model's confidence
    ("Car 87%"). Review them with **Y** to accept, **X** to reject, or edit them,
    and press **N** to go to the next image with suggestions; the review filter
    can narrow that to suggestions the model was unsure of. Exports leave out

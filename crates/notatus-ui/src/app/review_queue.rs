@@ -1,5 +1,6 @@
-//! The review queue: stepping through drafts across all media, and the
-//! filter that narrows it to one label or to unsure model suggestions.
+//! The review queue: stepping through the annotations that wait for review
+//! across all media, and the filter that narrows it to one label or to
+//! unsure model suggestions.
 
 use crate::app::actions::{self, NextDraft, PreviousDraft};
 use crate::app::helpers::counted_section_title;
@@ -40,7 +41,7 @@ impl NotatusWindow {
             None if self.state.review_queue_len() == 0 => {
                 self.status_message = Some(self.review_queue_summary());
             }
-            None => self.status_message = Some("No other draft to review".to_string()),
+            None => self.status_message = Some("Nothing else to review".to_string()),
         }
         cx.notify();
     }
@@ -68,7 +69,7 @@ impl NotatusWindow {
         cx.notify();
     }
 
-    /// How much the queue has left, noting when the filter hides drafts.
+    /// How much the queue has left, noting when the filter hides some.
     pub(super) fn review_queue_summary(&self) -> String {
         let count = self.state.review_queue_len();
         let filtered = if self.state.review_filter().is_active() {
@@ -114,14 +115,14 @@ impl NotatusWindow {
                             .child(queue_button(
                                 "review-previous",
                                 IconName::ChevronLeft,
-                                "Previous draft to review",
+                                "Previous to review",
                                 &PreviousDraft,
                                 count == 0,
                             ))
                             .child(queue_button(
                                 "review-next",
                                 IconName::ChevronRight,
-                                "Next draft to review",
+                                "Next to review",
                                 &NextDraft,
                                 count == 0,
                             )),
@@ -169,7 +170,7 @@ impl NotatusWindow {
             ReviewState::Accepted => "Accepted annotation",
             ReviewState::Rejected => "Rejected annotation",
             ReviewState::Reviewed => "Marked reviewed",
-            ReviewState::Draft => "Reset to draft",
+            ReviewState::Draft => "Reset review",
         };
         let next = (review_state != ReviewState::Draft)
             .then(|| self.state.next_draft_annotation(annotation_id))
@@ -182,7 +183,7 @@ impl NotatusWindow {
             (_, None) => match self.state.review_queue_len() {
                 0 => format!("{done}. {}", self.review_queue_summary()),
                 left => format!(
-                    "{done}. No drafts left on this media; press N for the next one ({left} left)"
+                    "{done}. Nothing left to review on this media; press N for the next one ({left} left)"
                 ),
             },
         });

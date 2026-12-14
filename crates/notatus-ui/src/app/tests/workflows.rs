@@ -683,7 +683,7 @@ fn the_review_filter_limits_where_n_goes(cx: &mut TestAppContext) {
         assert_eq!(notatus.state.selected_annotation(), Some(car_draft));
         assert_eq!(
             notatus.status_message.as_deref(),
-            Some("No other draft to review")
+            Some("Nothing else to review")
         );
     });
 }

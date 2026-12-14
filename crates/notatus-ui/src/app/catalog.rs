@@ -189,11 +189,11 @@ pub(super) const GROUPS: &[Group] = &[
         entries: &[
             command("Accept", Lucide::CircleCheck, &AcceptAnnotation).needs(Needs::Selection),
             command("Reject", Lucide::CircleX, &RejectAnnotation).needs(Needs::Selection),
-            command("Reset to draft", Lucide::RotateCcw, &ResetAnnotationReview)
+            command("Reset review", Lucide::RotateCcw, &ResetAnnotationReview)
                 .needs(Needs::Selection),
             SEPARATOR,
-            command("Next draft", Lucide::ChevronRight, &NextDraft).needs(Needs::Drafts),
-            command("Previous draft", Lucide::ChevronLeft, &PreviousDraft).needs(Needs::Drafts),
+            command("Next to review", Lucide::ChevronRight, &NextDraft).needs(Needs::Drafts),
+            command("Previous to review", Lucide::ChevronLeft, &PreviousDraft).needs(Needs::Drafts),
             SEPARATOR,
             command(
                 "Second check for drawn shapes",

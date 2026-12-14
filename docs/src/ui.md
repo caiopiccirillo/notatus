@@ -78,7 +78,7 @@ the top of the file:
 - `media_import.rs`: importing files and folders
 - `model_run.rs`, `runner_settings.rs`: running models and remembering each
   project's runner
-- `review_queue.rs`: accepting and rejecting, stepping through drafts across
+- `review_queue.rs`: accepting and rejecting, stepping through the queue across
   media, and the queue's filter
 - `export_commands/`: the export dialog and writing exports
 - `canvas/`: drawing the image and overlays, hit testing, and mouse gestures
@@ -98,7 +98,7 @@ name and save state on the right, the one place the save state is shown. The
 menus are gpui `Menu`s of actions: macOS shows them in its own menu bar, and
 Linux and Windows draw them with `gpui-component::menu::AppMenuBar`. Each item
 shows the key bound to its action. The catalog says what each command needs (a
-current media, a selection, drafts to review, a running model, a step to undo)
+current media, a selection, annotations to review, a running model, a step to undo)
 and which toggle it shows; the window rebuilds the menus whenever that changes,
 so items that cannot run are greyed out and toggles that are on are ticked. On
 Linux the window may draw its own
@@ -235,7 +235,7 @@ the session and resets when another project opens.
   objects. Each object row shows its label, which opens a menu to change it,
   its shape and review state, and accept and reject toggles. Y accepts, X
   rejects, and U resets the selected annotation; accepting or rejecting moves
-  to the next draft on the same media.
+  to the next one to review on the same media.
 - Details: the project's name, location, and creation date, the dataset's
   totals, and the selected media's metadata.
 
