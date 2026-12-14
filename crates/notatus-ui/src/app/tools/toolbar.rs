@@ -6,21 +6,22 @@ use crate::AnnotationTool;
 use crate::app::actions::{self, FitCanvas, RunModel};
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
-use gpui::{Action as _, Context, IntoElement, px};
+use gpui::{Action as _, Context, IntoElement, Pixels, div, px};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::separator::Separator;
 use gpui_component::toolbar::{Toolbar, ToolbarGroup};
 use gpui_component::{ActiveTheme as _, Icon, IconName, Selectable as _};
+
+/// Height at the top of the canvas the toolbar takes, its margins included.
+/// A fitted image starts below it, so no corner is hidden.
+pub(in crate::app) const TOOLBAR_SPACE: Pixels = px(58.0);
 
 impl NotatusWindow {
     pub(in crate::app) fn canvas_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.weak_entity();
         let separator = || Separator::vertical().h(px(20.0));
 
-        Toolbar::new("canvas-toolbar")
-            .absolute()
-            .top_3()
-            .left_3()
+        let toolbar = Toolbar::new("canvas-toolbar")
             .rounded_md()
             .border_1()
             .border_color(cx.theme().border)
@@ -55,7 +56,13 @@ impl NotatusWindow {
                     .icon(Icon::new(IconName::Maximize))
                     .tooltip_with_action("Fit image", &FitCanvas, Some(actions::CONTEXT))
                     .on_click(|_, window, cx| window.dispatch_action(FitCanvas.boxed_clone(), cx)),
-            )
+            );
+        div()
+            .debug_selector(|| "canvas-toolbar".into())
+            .absolute()
+            .top_3()
+            .left_3()
+            .child(toolbar)
     }
 
     fn canvas_tool_button(

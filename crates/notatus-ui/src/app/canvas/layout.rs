@@ -3,18 +3,25 @@ use crate::app::tools::CanvasViewport;
 use gpui::{Bounds, Pixels, Point, bounds, px, size};
 use notatus_core::AssetRecord;
 
+/// Where an image fits the canvas: as large as it can be, centered, and
+/// clear of the `top_space` the toolbar covers.
 pub(super) fn compute_image_bounds(
     canvas_bounds: Bounds<Pixels>,
+    top_space: Pixels,
     img_width: f64,
     img_height: f64,
 ) -> Bounds<Pixels> {
     let canvas_w: f32 = canvas_bounds.size.width.into();
     let canvas_h: f32 = canvas_bounds.size.height.into();
-    let scale = (canvas_w / img_width as f32).min(canvas_h / img_height as f32);
+    // A very short canvas keeps at least half its height for the image.
+    let top_space = f32::from(top_space).min(canvas_h / 2.0);
+    let scale = (canvas_w / img_width as f32).min((canvas_h - top_space) / img_height as f32);
     let display_w = img_width as f32 * scale;
     let display_h = img_height as f32 * scale;
     let offset_x = (canvas_w - display_w) / 2.0;
-    let offset_y = (canvas_h - display_h) / 2.0;
+    // Centered in the whole canvas where there is room, pushed down only as
+    // far as the toolbar needs.
+    let offset_y = ((canvas_h - display_h) / 2.0).max(top_space);
     bounds(
         gpui::point(
             canvas_bounds.origin.x + px(offset_x),
@@ -261,7 +268,7 @@ mod tests {
     fn compute_image_bounds_fits_width() {
         let canvas_bounds = bounds(gpui::point(px(0.0), px(0.0)), size(px(400.0), px(400.0)));
 
-        let img_bounds = compute_image_bounds(canvas_bounds, 800.0, 600.0);
+        let img_bounds = compute_image_bounds(canvas_bounds, px(0.0), 800.0, 600.0);
 
         let origin_x: f32 = img_bounds.origin.x.into();
         let origin_y: f32 = img_bounds.origin.y.into();
@@ -278,7 +285,7 @@ mod tests {
     fn compute_image_bounds_fits_height() {
         let canvas_bounds = bounds(gpui::point(px(0.0), px(0.0)), size(px(600.0), px(300.0)));
 
-        let img_bounds = compute_image_bounds(canvas_bounds, 800.0, 600.0);
+        let img_bounds = compute_image_bounds(canvas_bounds, px(0.0), 800.0, 600.0);
 
         let origin_x: f32 = img_bounds.origin.x.into();
         let origin_y: f32 = img_bounds.origin.y.into();
@@ -295,7 +302,7 @@ mod tests {
     fn compute_image_bounds_exact_fit() {
         let canvas_bounds = bounds(gpui::point(px(0.0), px(0.0)), size(px(800.0), px(600.0)));
 
-        let img_bounds = compute_image_bounds(canvas_bounds, 800.0, 600.0);
+        let img_bounds = compute_image_bounds(canvas_bounds, px(0.0), 800.0, 600.0);
 
         let origin_x: f32 = img_bounds.origin.x.into();
         let origin_y: f32 = img_bounds.origin.y.into();
@@ -306,6 +313,27 @@ mod tests {
         assert_eq!(height, 600.0);
         assert_eq!(origin_x, 0.0);
         assert_eq!(origin_y, 0.0);
+    }
+
+    #[test]
+    fn compute_image_bounds_leaves_room_for_the_toolbar() {
+        let canvas = bounds(gpui::point(px(0.0), px(0.0)), size(px(800.0), px(600.0)));
+        let fit = |width, height| compute_image_bounds(canvas, px(50.0), width, height);
+
+        // Wide images have room to spare and stay centered.
+        let wide = fit(800.0, 400.0);
+        assert_eq!(wide.origin.y, px(100.0));
+        assert_eq!(wide.size.height, px(400.0));
+
+        // Nearly full height: moved down, not shrunk.
+        let snug = fit(800.0, 540.0);
+        assert_eq!(snug.origin.y, px(50.0));
+        assert_eq!(snug.size.height, px(540.0));
+
+        // Full height: shrunk to what is left.
+        let tall = fit(550.0, 1100.0);
+        assert_eq!(tall.origin.y, px(50.0));
+        assert_eq!(tall.size.height, px(550.0));
     }
 
     #[test]

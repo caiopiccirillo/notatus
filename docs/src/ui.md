@@ -201,7 +201,8 @@ live in the app layer, and completed changes go through `UiState`.
 - Dragging with the middle button, or with Space held, pans in every tool.
 - The scroll wheel zooms around the pointer, up to 32 times the fit-to-view
   size; F or a double-click fits the image again, and Ctrl+1 shows one image
-  pixel per screen pixel, which the status bar calls 100%.
+  pixel per screen pixel, which the status bar calls 100%. A fitted image stays
+  clear of the toolbar.
 
 Every drag also ends when the button is released outside the canvas, so a box
 dragged past the edge is created at the edge and a move stays one undo step.

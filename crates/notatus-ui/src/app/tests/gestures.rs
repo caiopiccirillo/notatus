@@ -333,3 +333,21 @@ fn holding_space_drags_the_view_instead_of_drawing(cx: &mut TestAppContext) {
     assert_eq!(held, (-30.0, 12.0));
     assert_eq!(canvas.pan(), held);
 }
+
+#[gpui::test]
+fn a_fitted_image_stays_clear_of_the_toolbar(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    canvas.view.update(&mut canvas.cx, |notatus, cx| {
+        let tall = notatus
+            .state
+            .add_local_image_asset("/tmp/notatus-tall.png", 300, 400)
+            .unwrap();
+        notatus.state.select_asset(tall).unwrap();
+        cx.notify();
+    });
+    canvas.cx.run_until_parked();
+
+    let toolbar = canvas.cx.debug_bounds("canvas-toolbar").unwrap();
+    let corner = canvas.screen((0.0, 0.0));
+    assert!(corner.y >= toolbar.bottom(), "{corner:?} {toolbar:?}");
+}

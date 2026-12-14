@@ -15,7 +15,7 @@ mod interaction;
 mod layout;
 mod overlay;
 
-use crate::app::tools::{CanvasViewport, DrawingState, PolygonDrawingState};
+use crate::app::tools::{CanvasViewport, DrawingState, PolygonDrawingState, TOOLBAR_SPACE};
 use crate::app::view_options::CanvasViewOptions;
 use interaction::attach_canvas_interactions;
 use layout::{apply_viewport_to_bounds, canvas_image_layout, compute_image_bounds};
@@ -76,8 +76,8 @@ impl NotatusWindow {
         let view = cx.weak_entity();
         let colors = cx.theme().colors;
 
-        // The image fills the whole center panel, with the toolbar floating
-        // over its corner.
+        // The canvas fills the whole center panel, with the toolbar floating
+        // over it.
         div()
             .size_full()
             .flex()
@@ -262,15 +262,18 @@ fn interactive_image_canvas(args: InteractiveImageCanvas<'_>) -> impl IntoElemen
                 .h(layout.image_bounds_in_canvas.size.height)
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
+            // Not laid out yet: start loading, and show it next frame in place.
             None => image
                 .size_full()
                 .object_fit(ObjectFit::Contain)
+                .invisible()
                 .into_any_element(),
         })
         .child(
             gpui::canvas(
                 move |bounds, window, cx| {
-                    let fit_bounds = compute_image_bounds(bounds, img_width, img_height);
+                    let fit_bounds =
+                        compute_image_bounds(bounds, TOOLBAR_SPACE, img_width, img_height);
                     let img_bounds = apply_viewport_to_bounds(fit_bounds, viewport);
                     let layout = canvas_image_layout(bounds, fit_bounds, img_bounds);
                     if *layout_for_prepaint.borrow() != Some(layout) {
