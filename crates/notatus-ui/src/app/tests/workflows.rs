@@ -2,6 +2,7 @@
 //! drawing, labels, and review.
 
 use super::support::open_test_window;
+use crate::app::actions::ToggleSecondCheck;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::{LeftDock, NotatusWindow};
 use crate::app::{autosave, export_commands, label_commands};
@@ -623,7 +624,7 @@ fn the_review_queue_crosses_media_only_when_asked(cx: &mut TestAppContext) {
     view.update(cx, |notatus, _| {
         assert_eq!(notatus.state.selected_asset(), Some(assets[2]));
         assert_eq!(notatus.state.selected_annotation(), Some(other_media));
-        assert_eq!(notatus.status_message.as_deref(), Some("1 draft to review"));
+        assert_eq!(notatus.status_message.as_deref(), Some("1 to review"));
     });
 
     // Rejecting the last draft empties the queue.
@@ -664,7 +665,7 @@ fn the_review_filter_limits_where_n_goes(cx: &mut TestAppContext) {
         );
         assert_eq!(
             notatus.status_message.as_deref(),
-            Some("1 draft to review matching the filter")
+            Some("1 to review matching the filter")
         );
         (assets, car_draft)
     });
@@ -733,6 +734,45 @@ fn name_fields_follow_undo_but_keep_a_rejected_edit(cx: &mut TestAppContext) {
         assert_eq!(
             notatus.state.dataset().label_by_id(label).unwrap().name,
             "Car"
+        );
+    });
+}
+
+#[gpui::test]
+fn a_second_check_puts_drawn_shapes_in_the_queue(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, _| {
+        let (label, assets) = seed_three_media(notatus);
+        let bbox = BoundingBox::from_xywh(0.0, 0.0, 10.0, 10.0).unwrap();
+        notatus
+            .state
+            .add_human_bbox(assets[0], label, bbox, None)
+            .unwrap();
+    });
+    cx.run_until_parked();
+    let toggle = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.dispatch_action(Box::new(ToggleSecondCheck), cx)
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+
+    toggle(cx);
+    view.read_with(cx, |notatus, _| {
+        assert_eq!(notatus.state.review_policy(), ReviewPolicy::Everything);
+        assert_eq!(
+            notatus.status_message.as_deref(),
+            Some("Drawn shapes wait for a second check. 1 to review")
+        );
+    });
+
+    toggle(cx);
+    view.read_with(cx, |notatus, _| {
+        assert_eq!(notatus.state.review_queue_len(), 0);
+        assert_eq!(
+            notatus.status_message.as_deref(),
+            Some("Drawn shapes count right away. Nothing left to review")
         );
     });
 }

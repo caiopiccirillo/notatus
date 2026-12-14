@@ -214,6 +214,13 @@ Y and X review the selected annotation, or the first one waiting when none is
 selected, and move to the next one on the same media. When none is left there, the app stays on the image and the status bar
 says so, so moving on is a choice: N goes on to the next media with any.
 
+In teams where a second person checks the work, turn on "Second check" in the
+Details dock or Review → Second check for drawn shapes. Shapes people drew or
+imported then wait for review too, those already in the project included, and
+exports leave them out until someone accepts them. The choice is saved with the
+project. Notatus does not know who is at the keyboard, so it cannot tell
+whether the reviewer is someone else.
+
 The "To review" section of the Annotations dock shows how many are left,
 with previous and next buttons and two filters: one label, and model
 suggestions below a confidence (90%, 75%, 50%, or 25%), which leaves out shapes

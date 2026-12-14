@@ -102,6 +102,7 @@ mod tests {
                         !action.partial_eq(&StopModelRun)
                             && !action.partial_eq(&ChooseModelRunner)
                             && !action.partial_eq(&ToggleTheme)
+                            && !action.partial_eq(&ToggleSecondCheck)
                     })
                     .filter(|(_, action)| {
                         Kbd::binding_for_action(action.as_ref(), Some(CONTEXT), window).is_none()

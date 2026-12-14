@@ -64,6 +64,8 @@ actions!(
         NextDraft,
         /// Go to the previous draft to review, on any media.
         PreviousDraft,
+        /// Make shapes people draw wait for a second person's review.
+        ToggleSecondCheck,
         /// Show every keyboard shortcut.
         ShowShortcuts,
         /// Run the project's model on the current media.
@@ -264,6 +266,9 @@ impl NotatusWindow {
             }))
             .on_action(cx.listener(|this, _: &ResetAnnotationReview, _, cx| {
                 this.review_selection(ReviewState::Draft, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleSecondCheck, _, cx| {
+                this.toggle_second_check(cx);
             }))
             .on_action(cx.listener(|this, _: &NextDraft, _, cx| {
                 this.step_review_queue(Direction::Next, cx);

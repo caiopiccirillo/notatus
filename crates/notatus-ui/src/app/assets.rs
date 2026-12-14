@@ -34,6 +34,7 @@ gpui_kit_assets::icon_assets!(
         Sparkles,
         Tag,
         Trash,
+        UserCheck,
         VectorSquare,
         X,
         ZoomIn,

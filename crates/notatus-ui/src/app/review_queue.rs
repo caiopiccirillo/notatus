@@ -2,7 +2,7 @@
 //! filter that narrows it to one label or to unsure model suggestions.
 
 use crate::app::actions::{self, NextDraft, PreviousDraft};
-use crate::app::helpers::{counted_section_title, plural};
+use crate::app::helpers::counted_section_title;
 use crate::app::right_dock::Labels;
 use crate::app::window::NotatusWindow;
 use crate::{Direction, ReviewFilter};
@@ -11,7 +11,7 @@ use gpui::{Context, div};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{Disableable as _, Icon, IconName, Sizable as _};
-use notatus_core::{LabelId, ReviewState};
+use notatus_core::{LabelId, ReviewPolicy, ReviewState};
 
 /// Confidences the filter offers, from 0 to 1.
 const CONFIDENCE_THRESHOLDS: [f32; 4] = [0.9, 0.75, 0.5, 0.25];
@@ -51,6 +51,23 @@ impl NotatusWindow {
         cx.notify();
     }
 
+    /// Switches whether shapes people draw wait for a second person's review.
+    pub(super) fn toggle_second_check(&mut self, cx: &mut Context<Self>) {
+        let (policy, change) = match self.state.review_policy() {
+            ReviewPolicy::ModelSuggestions => (
+                ReviewPolicy::Everything,
+                "Drawn shapes wait for a second check",
+            ),
+            ReviewPolicy::Everything => (
+                ReviewPolicy::ModelSuggestions,
+                "Drawn shapes count right away",
+            ),
+        };
+        self.state.set_review_policy(policy);
+        self.status_message = Some(format!("{change}. {}", self.review_queue_summary()));
+        cx.notify();
+    }
+
     /// How much the queue has left, noting when the filter hides drafts.
     pub(super) fn review_queue_summary(&self) -> String {
         let count = self.state.review_queue_len();
@@ -61,7 +78,7 @@ impl NotatusWindow {
         };
         match count {
             0 => format!("Nothing left to review{filtered}"),
-            _ => format!("{count} draft{} to review{filtered}", plural(count)),
+            _ => format!("{count} to review{filtered}"),
         }
     }
 

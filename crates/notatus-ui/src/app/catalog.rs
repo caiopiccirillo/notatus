@@ -11,7 +11,7 @@ use crate::app::view_options::ViewToggle;
 use crate::app::window::NotatusWindow;
 use gpui::{Action, App};
 use gpui_component::ActiveTheme as _;
-use notatus_core::AssetStatus;
+use notatus_core::{AssetStatus, ReviewPolicy};
 
 /// The full Lucide catalog; icons beyond gpui-component's set are
 /// registered in `assets.rs`.
@@ -48,6 +48,8 @@ enum Needs {
 enum Check {
     View(ViewToggle),
     MediaDone,
+    /// Shapes people draw wait for review.
+    DrawnReviewed,
     DarkTheme,
 }
 
@@ -192,6 +194,13 @@ pub(super) const GROUPS: &[Group] = &[
             SEPARATOR,
             command("Next draft", Lucide::ChevronRight, &NextDraft).needs(Needs::Drafts),
             command("Previous draft", Lucide::ChevronLeft, &PreviousDraft).needs(Needs::Drafts),
+            SEPARATOR,
+            command(
+                "Second check for drawn shapes",
+                Lucide::UserCheck,
+                &ToggleSecondCheck,
+            )
+            .checks(Check::DrawnReviewed),
         ],
     },
     Group {
@@ -236,6 +245,7 @@ impl NotatusWindow {
             Check::MediaDone => self
                 .selected_asset()
                 .is_some_and(|asset| asset.status == AssetStatus::Done),
+            Check::DrawnReviewed => state.review_policy() == ReviewPolicy::Everything,
             Check::DarkTheme => cx.theme().is_dark(),
         });
         CommandStatus { enabled, checked }
