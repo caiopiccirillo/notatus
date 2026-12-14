@@ -7,17 +7,16 @@
 use super::options::{ExportFormat, ExportOptions};
 use super::runner::export_annotations;
 use crate::app::helpers::{
-    annotation_count_label, exportable_annotation_count, label_count_label, media_count_label,
-    section_title, themed,
+    annotation_count_label, exportable_annotation_count, fact_list, label_count_label,
+    media_count_label, section_title, themed,
 };
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{App, IntoElement, SharedString, Window, div, px};
+use gpui_component::WindowExt as _;
 use gpui_component::checkbox::Checkbox;
-use gpui_component::description_list::DescriptionList;
 use gpui_component::dialog::DialogButtonProps;
 use gpui_component::switch::Switch;
-use gpui_component::{Sizable as _, WindowExt as _};
 
 pub(in crate::app) fn open_export_dialog(
     view: gpui::WeakEntity<NotatusWindow>,
@@ -149,20 +148,15 @@ fn export_dialog_content(
                 .gap_2()
                 .child(section_title("Will export"))
                 .child(
-                    DescriptionList::new()
-                        .columns(1)
-                        .bordered(false)
-                        .label_width(px(120.0))
-                        .small()
-                        .item("Media", summary.media_label(), 1)
-                        .item(
+                    fact_list(120.0)
+                        .fact("Media", summary.media_label())
+                        .fact(
                             "Objects",
                             annotation_count_label(summary.exportable_objects),
-                            1,
                         )
-                        .item("Image labels", summary.image_labels.to_string(), 1)
-                        .item("Labels", label_count_label(summary.labels), 1)
-                        .item("Formats", summary.options.formats_label(), 1),
+                        .fact("Image labels", summary.image_labels.to_string())
+                        .fact("Labels", label_count_label(summary.labels))
+                        .fact("Formats", summary.options.formats_label()),
                 )
                 .child(themed(|theme| {
                     div().text_xs().text_color(theme.muted_foreground).child(
