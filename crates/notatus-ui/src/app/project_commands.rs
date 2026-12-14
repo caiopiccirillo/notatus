@@ -2,37 +2,13 @@ use crate::app::helpers::plural;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::{LeftDock, NotatusWindow, RightDock};
 use crate::{AnnotationTool, UiState};
-use gpui::prelude::*;
 use gpui::{App, PathPromptOptions, SharedString, Window};
 use gpui_component::WindowExt as _;
-use gpui_component::dialog::DialogButtonProps;
 use gpui_component::notification::Notification;
 use notatus_core::Dataset;
 use notatus_storage::{LocalProjectStore, MANIFEST_FILE, ProjectStore as _};
 use std::env;
 use std::path::{Path, PathBuf};
-
-#[derive(Clone, Copy)]
-enum ProjectPickerAction {
-    New,
-    Open,
-}
-
-pub(super) fn new_project(
-    view: gpui::WeakEntity<NotatusWindow>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    run_or_confirm_discard(view, window, cx, ProjectPickerAction::New);
-}
-
-pub(super) fn open_project(
-    view: gpui::WeakEntity<NotatusWindow>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    run_or_confirm_discard(view, window, cx, ProjectPickerAction::Open);
-}
 
 /// Saves to the project folder through the autosave pipeline, so it never
 /// writes at the same time as an autosave. Projects without a folder ask
@@ -93,52 +69,7 @@ pub(super) fn save_project_as(
         .detach();
 }
 
-fn run_or_confirm_discard(
-    view: gpui::WeakEntity<NotatusWindow>,
-    window: &mut Window,
-    cx: &mut App,
-    action: ProjectPickerAction,
-) {
-    let dirty = view
-        .update(cx, |notatus, _| notatus.state.is_dirty())
-        .unwrap_or(false);
-
-    if !dirty {
-        start_project_picker(view, window, cx, action);
-        return;
-    }
-
-    window.open_alert_dialog(cx, move |dialog, _, _| {
-        let action_view = view.clone();
-        dialog
-            .confirm()
-            .title("Unsaved changes")
-            .child("Opening or creating another project will discard unsaved changes.")
-            .button_props(
-                DialogButtonProps::default()
-                    .ok_text("Discard changes")
-                    .cancel_text("Cancel"),
-            )
-            .on_ok(move |_, window, cx| {
-                start_project_picker(action_view.clone(), window, cx, action);
-                true
-            })
-    });
-}
-
-fn start_project_picker(
-    view: gpui::WeakEntity<NotatusWindow>,
-    window: &mut Window,
-    cx: &mut App,
-    action: ProjectPickerAction,
-) {
-    match action {
-        ProjectPickerAction::New => prompt_for_new_project(view, window, cx),
-        ProjectPickerAction::Open => prompt_for_open_project(view, window, cx),
-    }
-}
-
-fn prompt_for_new_project(
+pub(super) fn prompt_for_new_project(
     view: gpui::WeakEntity<NotatusWindow>,
     window: &mut Window,
     cx: &mut App,
@@ -188,7 +119,7 @@ fn prompt_for_new_project(
         .detach();
 }
 
-fn prompt_for_open_project(
+pub(super) fn prompt_for_open_project(
     view: gpui::WeakEntity<NotatusWindow>,
     window: &mut Window,
     cx: &mut App,

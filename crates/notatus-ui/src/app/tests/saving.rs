@@ -236,3 +236,44 @@ fn title_bar_close_button_closes_a_clean_window(cx: &mut TestAppContext) {
 
     assert!(cx.windows().is_empty());
 }
+
+#[gpui::test]
+fn opening_another_project_saves_this_one_first(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        notatus.project_location = ProjectLocation::local(dir.path());
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+
+    cx.simulate_keystrokes(window.into(), "secondary-o");
+    cx.run_until_parked();
+
+    assert!(
+        !has_dialog(window, cx),
+        "nothing to discard, so no question"
+    );
+    assert_eq!(saved_label_count(dir.path()), 1);
+    assert!(cx.did_prompt_for_paths());
+}
+
+#[gpui::test]
+fn a_failed_save_stops_creating_another_project(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let blocked = dir.path().join("not-a-folder");
+    std::fs::write(&blocked, "").unwrap();
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        notatus.project_location = ProjectLocation::local(blocked.join("project"));
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+
+    cx.simulate_keystrokes(window.into(), "secondary-n");
+    cx.run_until_parked();
+
+    assert!(has_dialog(window, cx));
+    assert!(!cx.did_prompt_for_new_path());
+    view.read_with(cx, |notatus, _| assert!(notatus.state.is_dirty()));
+}

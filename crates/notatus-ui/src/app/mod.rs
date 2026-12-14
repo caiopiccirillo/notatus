@@ -19,6 +19,7 @@ mod failures;
 mod helpers;
 mod label_commands;
 mod label_picker;
+mod leaving;
 mod left_dock;
 mod media_import;
 mod media_navigation;

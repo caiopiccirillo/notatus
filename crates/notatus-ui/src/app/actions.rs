@@ -1,5 +1,6 @@
 //! Keyboard actions, their default bindings, and the handlers that run them.
 
+use crate::app::leaving::Leave;
 use crate::app::model_run::ModelScope;
 use crate::app::view_options::{self, ViewToggle};
 use crate::app::window::NotatusWindow;
@@ -216,11 +217,11 @@ impl NotatusWindow {
             }))
             .on_action(cx.listener(|this, _: &Undo, _, cx| this.undo(cx)))
             .on_action(cx.listener(|this, _: &Redo, _, cx| this.redo(cx)))
-            .on_action(cx.listener(|_, _: &NewProject, window, cx| {
-                run_outside_update(cx, window, project_commands::new_project);
+            .on_action(cx.listener(|this, _: &NewProject, window, cx| {
+                this.leave(Leave::New, window, cx);
             }))
-            .on_action(cx.listener(|_, _: &OpenProject, window, cx| {
-                run_outside_update(cx, window, project_commands::open_project);
+            .on_action(cx.listener(|this, _: &OpenProject, window, cx| {
+                this.leave(Leave::Open, window, cx);
             }))
             .on_action(cx.listener(|_, _: &SaveProject, window, cx| {
                 run_outside_update(cx, window, project_commands::save_project);

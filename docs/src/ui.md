@@ -71,8 +71,10 @@ the top of the file:
 - `media_navigation.rs`: moving between media and marking them done
 - `palette.rs`, `shortcuts.rs`: the command palette and the shortcut sheet
 - `failures.rs`: failures shown as notifications that stay until dismissed
-- `autosave.rs`, `project_commands.rs`, `project_session.rs`: saving, opening,
-  and closing projects
+- `autosave.rs`, `project_commands.rs`, `project_session.rs`: saving and
+  opening projects
+- `leaving.rs`: keeping the work before the window closes or another project
+  replaces this one
 - `media_import.rs`: importing files and folders
 - `model_run.rs`, `runner_settings.rs`: running models and remembering each
   project's runner
