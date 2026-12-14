@@ -776,3 +776,44 @@ fn a_second_check_puts_drawn_shapes_in_the_queue(cx: &mut TestAppContext) {
         );
     });
 }
+
+#[gpui::test]
+fn marking_media_done_mentions_what_still_waits_for_review(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    let assets = view.update(cx, |notatus, _| {
+        let (label, assets) = seed_three_media(notatus);
+        notatus.state.set_review_policy(ReviewPolicy::Everything);
+        let bbox = BoundingBox::from_xywh(0.0, 0.0, 10.0, 10.0).unwrap();
+        notatus
+            .state
+            .add_human_bbox(assets[0], label, bbox, None)
+            .unwrap();
+        notatus.state.select_asset(assets[0]).unwrap();
+        assets
+    });
+    cx.run_until_parked();
+    let message = |view: &gpui::Entity<NotatusWindow>, cx: &mut TestAppContext| {
+        view.read_with(cx, |notatus, _| notatus.status_message.clone())
+    };
+
+    cx.simulate_keystrokes(window.into(), "m");
+    assert_eq!(
+        message(&view, cx).as_deref(),
+        Some("Marked media done, with 1 annotation still to review")
+    );
+
+    // Undone and done again with the key that also moves on.
+    cx.simulate_keystrokes(window.into(), "m");
+    cx.simulate_keystrokes(window.into(), "secondary-enter");
+    view.read_with(cx, |notatus, _| {
+        assert_eq!(notatus.state.selected_asset(), Some(assets[1]));
+    });
+    assert_eq!(
+        message(&view, cx).as_deref(),
+        Some("Marked media done, with 1 annotation still to review")
+    );
+
+    // Nothing waits on the second, so moving on needs no message.
+    cx.simulate_keystrokes(window.into(), "secondary-enter");
+    assert_eq!(message(&view, cx), None);
+}
