@@ -2,6 +2,7 @@
 //! and its objects.
 
 use crate::app::DEFAULT_LABEL_COLOR;
+use crate::app::catalog::Lucide;
 use crate::app::helpers::{
     annotation_geometry_label, counted_section_title, empty_panel, hex_color, label_swatch,
     model_confidence_label, record_element_id, review_tag,
@@ -259,7 +260,8 @@ fn annotation_label_menu(
     })
 }
 
-/// Accept and reject toggles. Pressing the active one returns the annotation
+/// Accept and reject toggles, with the icons the Review menu gives them, so
+/// neither reads as "done" or "remove". Pressing the active one returns the annotation
 /// to draft.
 fn review_buttons(
     annotation: &AnnotationRecord,
@@ -268,7 +270,7 @@ fn review_buttons(
     let annotation_id = annotation.id;
     let current = annotation.review_state;
     let uuid = annotation_id.as_uuid().as_u128();
-    let button = |kind: &'static str, state: ReviewState, icon: IconName, tooltip: &'static str| {
+    let button = |kind: &'static str, state: ReviewState, icon: Lucide, tooltip: &'static str| {
         let view = view.clone();
         let active = current == state;
         Button::new(record_element_id(kind, uuid))
@@ -292,13 +294,13 @@ fn review_buttons(
         .child(button(
             "annotation-accept",
             ReviewState::Accepted,
-            IconName::Check,
+            Lucide::ThumbsUp,
             "Accept (Y)",
         ))
         .child(button(
             "annotation-reject",
             ReviewState::Rejected,
-            IconName::Close,
+            Lucide::ThumbsDown,
             "Reject (X)",
         ))
 }

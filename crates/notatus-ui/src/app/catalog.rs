@@ -187,8 +187,8 @@ pub(super) const GROUPS: &[Group] = &[
     Group {
         title: "Review",
         entries: &[
-            command("Accept", Lucide::CircleCheck, &AcceptAnnotation).needs(Needs::Selection),
-            command("Reject", Lucide::CircleX, &RejectAnnotation).needs(Needs::Selection),
+            command("Accept", Lucide::ThumbsUp, &AcceptAnnotation).needs(Needs::Selection),
+            command("Reject", Lucide::ThumbsDown, &RejectAnnotation).needs(Needs::Selection),
             command("Reset review", Lucide::RotateCcw, &ResetAnnotationReview)
                 .needs(Needs::Selection),
             SEPARATOR,

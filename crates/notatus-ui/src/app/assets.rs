@@ -33,6 +33,8 @@ gpui_kit_assets::icon_assets!(
         SaveAll,
         Sparkles,
         Tag,
+        ThumbsDown,
+        ThumbsUp,
         Trash,
         UserCheck,
         VectorSquare,
