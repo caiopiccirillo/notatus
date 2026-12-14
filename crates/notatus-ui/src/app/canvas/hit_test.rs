@@ -166,6 +166,7 @@ fn pixel_radius_to_image_y(radius_px: f64, img_bounds: Bounds<Pixels>, asset: &A
 mod tests {
     use super::*;
     use crate::app::DEFAULT_LABEL_COLOR;
+    use crate::app::canvas::overlay::OverlayReview;
     use gpui::{bounds, px, size};
     use notatus_core::AssetLocation;
 
@@ -192,7 +193,7 @@ mod tests {
                 hovered: false,
                 label: None,
                 dimmed: false,
-                rejected: false,
+                review: OverlayReview::Settled,
             },
             AnnotationOverlay {
                 id: top_id,
@@ -204,7 +205,7 @@ mod tests {
                 hovered: false,
                 label: None,
                 dimmed: false,
-                rejected: false,
+                review: OverlayReview::Settled,
             },
         ];
 
@@ -234,7 +235,7 @@ mod tests {
             hovered: false,
             label: None,
             dimmed: false,
-            rejected: false,
+            review: OverlayReview::Settled,
         }];
 
         assert_eq!(
@@ -260,7 +261,7 @@ mod tests {
             hovered: false,
             label: None,
             dimmed: false,
-            rejected: false,
+            review: OverlayReview::Settled,
         }];
 
         assert_eq!(
@@ -285,7 +286,7 @@ mod tests {
             hovered: false,
             label: None,
             dimmed: false,
-            rejected: false,
+            review: OverlayReview::Settled,
         }];
 
         assert_eq!(
@@ -310,7 +311,7 @@ mod tests {
             hovered: false,
             label: None,
             dimmed: false,
-            rejected: false,
+            review: OverlayReview::Settled,
         }];
 
         assert_eq!(

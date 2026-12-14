@@ -198,7 +198,8 @@ dragged past the edge is created at the edge and a move stays one undo step.
 
 Ctrl+R runs the project's model runner on the current image and Ctrl+Shift+R
 on every unfinished image; the sparkle button in the canvas toolbar does the
-former. Suggestions arrive as drafts whose tags show the model's confidence,
+former. Suggestions arrive with a dashed outline, which any shape waiting for
+review has, and tags that show the model's confidence,
 ready for the Y/X review keys. See [Pre-Annotation](inference.md).
 
 ## Review Queue

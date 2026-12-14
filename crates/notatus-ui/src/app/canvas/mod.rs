@@ -20,7 +20,7 @@ use crate::app::view_options::CanvasViewOptions;
 use interaction::attach_canvas_interactions;
 use layout::{apply_viewport_to_bounds, canvas_image_layout, compute_image_bounds};
 use overlay::{
-    AnnotationOverlay, paint_annotations, paint_crosshair, paint_drawing_preview,
+    AnnotationOverlay, OverlayReview, paint_annotations, paint_crosshair, paint_drawing_preview,
     paint_polygon_preview,
 };
 
@@ -56,7 +56,7 @@ impl NotatusWindow {
                     dimmed: options.focus_selected
                         && self.state.selected_annotation().is_some()
                         && !selected,
-                    rejected: ann.review_state == ReviewState::Rejected,
+                    review: OverlayReview::of(ann, self.state.review_policy()),
                 }
             })
             .collect();
