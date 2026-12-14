@@ -7,6 +7,7 @@ use crate::app::left_dock::MediaListState;
 use crate::app::media_import::{drop_hint, import_dropped};
 use crate::app::menus;
 use crate::app::model_run::ModelRunState;
+use crate::app::preferences::UserPreferences;
 use crate::app::project_session::ProjectLocation;
 use crate::app::runner_settings::RunnerSettings;
 use crate::app::tools::ToolInteractionState;
@@ -63,6 +64,7 @@ pub(super) struct NotatusWindow {
     pub(super) window_handle: AnyWindowHandle,
     pub(super) model_run: ModelRunState,
     pub(super) runner_settings: RunnerSettings,
+    pub(super) preferences: UserPreferences,
     pub(super) label_picker: Entity<LabelPickerState>,
     pub(super) label_picker_synced: Option<(u64, Option<LabelId>)>,
     /// The revision and label the name fields last showed.
@@ -179,6 +181,7 @@ impl NotatusWindow {
             window_handle: window.window_handle(),
             model_run: Default::default(),
             runner_settings: RunnerSettings::for_user(),
+            preferences: UserPreferences::for_user(),
             label_picker,
             label_picker_synced: None,
             name_inputs_synced: None,

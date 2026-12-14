@@ -81,18 +81,28 @@ impl ViewToggle {
     }
 }
 
-/// Switches between the light and dark theme.
-pub(super) fn toggle_theme(window: &mut Window, cx: &mut App) {
-    let mode = if cx.theme().is_dark() {
-        ThemeMode::Light
-    } else {
-        ThemeMode::Dark
-    };
-    Theme::change(mode, Some(window), cx);
-    window.refresh();
-}
-
 impl NotatusWindow {
+    /// Switches between the light and dark theme, and remembers it.
+    pub(super) fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mode = if cx.theme().is_dark() {
+            ThemeMode::Light
+        } else {
+            ThemeMode::Dark
+        };
+        let system = window.appearance().into();
+        self.preferences
+            .update(|preferences| preferences.choose_theme(mode, system));
+        self.sync_theme(window, cx);
+    }
+
+    /// Shows the chosen theme, or the system's when none was chosen.
+    pub(super) fn sync_theme(&self, window: &mut Window, cx: &mut App) {
+        let system = window.appearance().into();
+        let mode = self.preferences.get().theme.unwrap_or(system);
+        Theme::change(mode, Some(window), cx);
+        window.refresh();
+    }
+
     pub(super) fn new_opacity_slider(
         window: &mut Window,
         cx: &mut Context<Self>,

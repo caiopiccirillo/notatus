@@ -2,7 +2,7 @@
 
 use crate::app::leaving::Leave;
 use crate::app::model_run::ModelScope;
-use crate::app::view_options::{self, ViewToggle};
+use crate::app::view_options::ViewToggle;
 use crate::app::window::NotatusWindow;
 use crate::app::{export_commands, media_import, new_label, project_commands};
 use crate::{AnnotationTool, Direction};
@@ -354,8 +354,8 @@ impl NotatusWindow {
             }))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_canvas(1.25, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom_canvas(0.8, cx)))
-            .on_action(cx.listener(|_, _: &ToggleTheme, window, cx| {
-                view_options::toggle_theme(window, cx);
+            .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| {
+                this.toggle_theme(window, cx);
             }))
             .on_action(cx.listener(|this, action: &SelectLabelSlot, _, cx| {
                 if let Some(label_id) = this.state.dataset().labels.get(action.0).map(|l| l.id) {

@@ -2,7 +2,7 @@ use gpui::prelude::*;
 use gpui::{
     App, Bounds, Pixels, WindowBackgroundAppearance, WindowBounds, WindowOptions, px, size,
 };
-use gpui_component::{Root, Theme, TitleBar};
+use gpui_component::{Root, TitleBar};
 use std::cell::RefCell;
 use std::rc::Rc;
 use window::NotatusWindow;
@@ -27,6 +27,7 @@ mod menus;
 mod model_run;
 mod new_label;
 mod palette;
+mod preferences;
 mod project_commands;
 mod project_session;
 mod review_queue;
@@ -88,14 +89,17 @@ pub fn launch_gpui() {
                     ..Default::default()
                 },
                 |window, cx| {
-                    Theme::sync_system_appearance(Some(window), cx);
                     let view = cx.new(|cx| {
-                        cx.observe_window_appearance(window, |_, window, cx| {
-                            Theme::sync_system_appearance(Some(window), cx);
-                            window.refresh();
-                        })
+                        cx.observe_window_appearance(
+                            window,
+                            |this: &mut NotatusWindow, window, cx| {
+                                this.sync_theme(window, cx);
+                            },
+                        )
                         .detach();
-                        NotatusWindow::new(window, cx)
+                        let notatus = NotatusWindow::new(window, cx);
+                        notatus.sync_theme(window, cx);
+                        notatus
                     });
                     cx.new(|cx| Root::new(view, window, cx))
                 },
