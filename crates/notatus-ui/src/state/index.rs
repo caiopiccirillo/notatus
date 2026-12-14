@@ -8,7 +8,7 @@
 
 use super::{ReviewFilter, UiState};
 use notatus_core::{
-    AnnotationRecord, AssetId, AssetStatus, ClassificationRecord, Dataset, LabelId, ReviewState,
+    AnnotationRecord, AssetId, AssetStatus, ClassificationRecord, Dataset, LabelId,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -19,19 +19,20 @@ pub struct DatasetIndex {
     annotations_by_asset: HashMap<AssetId, Vec<usize>>,
     /// Positions in `dataset.classifications` per media, in dataset order.
     classifications_by_asset: HashMap<AssetId, Vec<usize>>,
-    drafts_by_asset: HashMap<AssetId, usize>,
+    to_review_by_asset: HashMap<AssetId, usize>,
     annotations_by_label: HashMap<LabelId, usize>,
     classifications_by_label: HashMap<LabelId, usize>,
     /// Media marked done.
     pub done_media: usize,
-    /// Annotations nobody has reviewed yet.
-    pub drafts: usize,
-    /// Drafts the review queue visits under the current filter.
+    /// Annotations that wait for review, as the project's policy has it.
+    pub to_review: usize,
+    /// Of those, the ones the review queue visits under the current filter.
     pub review_queue: usize,
 }
 
 impl DatasetIndex {
     fn build(dataset: &Dataset, filter: ReviewFilter) -> Self {
+        let policy = dataset.manifest.review;
         let mut index = Self {
             done_media: dataset
                 .assets
@@ -50,14 +51,14 @@ impl DatasetIndex {
                 .annotations_by_label
                 .entry(annotation.label_id)
                 .or_default() += 1;
-            if annotation.review_state == ReviewState::Draft {
-                index.drafts += 1;
+            if policy.needs_review(&annotation.source, annotation.review_state) {
+                index.to_review += 1;
                 *index
-                    .drafts_by_asset
+                    .to_review_by_asset
                     .entry(annotation.asset_id)
                     .or_default() += 1;
             }
-            if filter.accepts(annotation) {
+            if filter.accepts(annotation, policy) {
                 index.review_queue += 1;
             }
         }
@@ -79,8 +80,8 @@ impl DatasetIndex {
         self.annotations_by_asset.get(&asset_id).map_or(0, Vec::len)
     }
 
-    pub fn draft_count(&self, asset_id: AssetId) -> usize {
-        self.drafts_by_asset.get(&asset_id).copied().unwrap_or(0)
+    pub fn to_review_count(&self, asset_id: AssetId) -> usize {
+        self.to_review_by_asset.get(&asset_id).copied().unwrap_or(0)
     }
 
     pub fn label_annotation_count(&self, label_id: LabelId) -> usize {

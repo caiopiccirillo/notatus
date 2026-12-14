@@ -15,7 +15,7 @@ impl NotatusWindow {
     pub(super) fn details_panel_content(&self, cx: &App) -> impl IntoElement {
         let dataset = self.state.dataset();
         let index = self.state.index();
-        let (done, draft_count) = (index.done_media, index.drafts);
+        let (done, to_review) = (index.done_media, index.to_review);
 
         let project = fact_list(96.0)
             .fact("Location", self.project_location.display_name())
@@ -34,7 +34,7 @@ impl NotatusWindow {
                 annotation_count_label(dataset.annotations.len()),
             )
             .fact("Image labels", dataset.classifications.len().to_string())
-            .fact("Drafts", draft_count.to_string());
+            .fact("To review", to_review.to_string());
 
         div()
             .size_full()

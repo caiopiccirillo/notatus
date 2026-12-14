@@ -24,7 +24,7 @@ pub(in crate::app) enum MediaFilter {
     All,
     Unfinished,
     Done,
-    /// Media with drafts nobody has reviewed yet.
+    /// Media with annotations that wait for review.
     ToReview,
 }
 
@@ -36,7 +36,7 @@ impl MediaFilter {
             Self::All => "All media",
             Self::Unfinished => "Not done",
             Self::Done => "Done",
-            Self::ToReview => "With drafts to review",
+            Self::ToReview => "To review",
         }
     }
 
@@ -45,7 +45,7 @@ impl MediaFilter {
             Self::All => true,
             Self::Unfinished => !row.done,
             Self::Done => row.done,
-            Self::ToReview => row.drafts > 0,
+            Self::ToReview => row.to_review > 0,
         }
     }
 }
@@ -59,7 +59,7 @@ pub(in crate::app) struct MediaRow {
     search_text: String,
     done: bool,
     annotations: usize,
-    drafts: usize,
+    to_review: usize,
 }
 
 pub(in crate::app) fn media_rows(state: &UiState) -> Vec<MediaRow> {
@@ -76,7 +76,7 @@ pub(in crate::app) fn media_rows(state: &UiState) -> Vec<MediaRow> {
                 name: name.into(),
                 done: asset.status == AssetStatus::Done,
                 annotations: index.annotation_count(asset.id),
-                drafts: index.draft_count(asset.id),
+                to_review: index.to_review_count(asset.id),
             }
         })
         .collect()
@@ -128,13 +128,13 @@ impl MediaListDelegate {
     }
 }
 
-/// The row's annotation count, after a dot while drafts wait for review,
+/// The row's annotation count, after a dot while any wait for review,
 /// with the details on hover.
 fn media_row_count(row: &MediaRow, colors: ThemeColor) -> impl IntoElement {
     let annotations = format!("{} annotation{}", row.annotations, plural(row.annotations));
-    let tooltip: SharedString = match row.drafts {
+    let tooltip: SharedString = match row.to_review {
         0 => annotations.into(),
-        drafts => format!("{annotations}, {drafts} to review").into(),
+        to_review => format!("{annotations}, {to_review} to review").into(),
     };
     div()
         .id(record_element_id("media-count", row.id.as_uuid().as_u128()))
@@ -146,7 +146,7 @@ fn media_row_count(row: &MediaRow, colors: ThemeColor) -> impl IntoElement {
         .min_w(px(28.0))
         .text_xs()
         .text_color(colors.muted_foreground)
-        .when(row.drafts > 0, |count| {
+        .when(row.to_review > 0, |count| {
             count.child(div().size(px(6.0)).rounded_full().bg(colors.warning))
         })
         .child(row.annotations.to_string())
@@ -400,10 +400,12 @@ fn media_empty_state(colors: ThemeColor) -> gpui::Div {
 mod tests {
     use super::*;
     use crate::UiState;
-    use notatus_core::BoundingBox;
+    use notatus_core::{BoundingBox, ReviewPolicy};
 
     fn delegate() -> (MediaListDelegate, Vec<AssetId>) {
         let mut state = UiState::new_project("Media");
+        // So the drawn box waits for review.
+        state.set_review_policy(ReviewPolicy::Everything);
         let label = state.add_label("Thing");
         let ids: Vec<_> = ["/data/cat.png", "/data/dog.png", "/other/bird.png"]
             .into_iter()
@@ -440,7 +442,7 @@ mod tests {
     }
 
     #[test]
-    fn filters_narrow_by_status_and_drafts() {
+    fn filters_narrow_by_status_and_review() {
         let (mut delegate, ids) = delegate();
         delegate.set_filter(MediaFilter::Done);
         assert_eq!(shown(&delegate), vec![ids[0]]);

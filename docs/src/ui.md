@@ -163,9 +163,9 @@ are skipped and reported in the status message.
 The media list is gpui-component's virtualized `List`, so only the rows on
 screen are built, however large the project. A search field above it matches
 names and folders, and the filter button narrows it to media not done, done,
-or with drafts to review. Each row starts with a green check when the media is
+or with annotations to review. Each row starts with a green check when the media is
 done or a hollow circle when it is not, then its name and annotation count,
-after an amber dot while drafts wait for review; hovering the count gives both
+after an amber dot while any wait for review; hovering the count gives both
 numbers. The list marks the current media
 and scrolls to it when it changes. Removing media, which also removes its
 annotations, is in the row's right-click menu.
@@ -203,19 +203,21 @@ ready for the Y/X review keys. See [Pre-Annotation](inference.md).
 
 ## Review Queue
 
-The review queue is every draft in the project: media in list order, and each
-media's annotations in the order they were made. N goes to the next draft and
-Shift+N to the previous one, moving to its media, wrapping around at the end.
+The review queue is every annotation that waits for review: media in list
+order, and each media's annotations in the order they were made. By default
+only model suggestions wait. Shapes a person draws count right away, so their
+rows show no review state and no accept and reject buttons. N goes to the next
+one to review and Shift+N to the previous one, moving to its media, wrapping around at the end.
 With no annotation selected, the queue starts at the current media.
 
-Y and X review the selected annotation and move to the next draft on the same
-media. When none is left there, the app stays on the image and the status bar
-says so, so moving on is a choice: N goes on to the next media with drafts.
+Y and X review the selected annotation, or the first one waiting when none is
+selected, and move to the next one on the same media. When none is left there, the app stays on the image and the status bar
+says so, so moving on is a choice: N goes on to the next media with any.
 
-The "To review" section of the Annotations dock shows how many drafts are left,
+The "To review" section of the Annotations dock shows how many are left,
 with previous and next buttons and two filters: one label, and model
 suggestions below a confidence (90%, 75%, 50%, or 25%), which leaves out shapes
-a person drew. The filter also limits which draft Y and X move to. It lasts for
+a person drew. The filter also limits which one Y and X move to. It lasts for
 the session and resets when another project opens.
 
 ## Right Docks

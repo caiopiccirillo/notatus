@@ -1,19 +1,21 @@
-use notatus_core::{AnnotationRecord, AnnotationSource, ClassificationRecord, ReviewState};
+use notatus_core::{
+    AnnotationRecord, AnnotationSource, ClassificationRecord, ReviewPolicy, ReviewState,
+};
 use std::collections::BTreeSet;
 
 /// Which annotations and image labels an export includes.
 #[derive(Clone, Debug)]
 pub struct AnnotationFilter {
     review_states: BTreeSet<ReviewState>,
-    /// Whether model predictions nobody has reviewed yet count as drafts.
-    model_drafts: bool,
+    /// Leaves out the drafts this policy still wants reviewed.
+    reviewed: Option<ReviewPolicy>,
 }
 
 impl AnnotationFilter {
     pub fn accepted_and_reviewed() -> Self {
         Self {
             review_states: BTreeSet::from([ReviewState::Accepted, ReviewState::Reviewed]),
-            model_drafts: false,
+            reviewed: None,
         }
     }
 
@@ -24,37 +26,40 @@ impl AnnotationFilter {
                 ReviewState::Reviewed,
                 ReviewState::Accepted,
             ]),
-            model_drafts: true,
+            reviewed: None,
         }
     }
 
-    /// Everything a person made or approved: reviewed and accepted records,
-    /// plus drafts drawn by a person or imported. Model predictions still in
-    /// draft are left out, because nobody has checked them yet and training
-    /// on them would feed the model its own mistakes.
-    pub fn ready_for_training() -> Self {
+    /// Every record that is not rejected and that `policy` wants no review
+    /// of. Model predictions still in draft are always left out, because
+    /// nobody has checked them yet and training on them would feed the model
+    /// its own mistakes.
+    pub fn ready_for_training(policy: ReviewPolicy) -> Self {
         Self {
-            model_drafts: false,
+            reviewed: Some(policy),
             ..Self::all_non_rejected()
         }
     }
 
     pub fn accepts(&self, annotation: &AnnotationRecord) -> bool {
-        self.accepts_record(&annotation.source, annotation.review_state)
+        self.accepts_record(&annotation.source, annotation.review_state, self.reviewed)
     }
 
     pub fn accepts_classification(&self, classification: &ClassificationRecord) -> bool {
-        self.accepts_record(&classification.source, classification.review_state)
+        // Image labels have no review step of their own, so a second check
+        // would leave out the ones people add for good.
+        let policy = self.reviewed.map(|_| ReviewPolicy::ModelSuggestions);
+        self.accepts_record(&classification.source, classification.review_state, policy)
     }
 
-    fn accepts_record(&self, source: &AnnotationSource, review_state: ReviewState) -> bool {
-        if review_state == ReviewState::Draft
-            && matches!(source, AnnotationSource::Model(_))
-            && !self.model_drafts
-        {
-            return false;
-        }
+    fn accepts_record(
+        &self,
+        source: &AnnotationSource,
+        review_state: ReviewState,
+        policy: Option<ReviewPolicy>,
+    ) -> bool {
         self.review_states.contains(&review_state)
+            && !policy.is_some_and(|policy| policy.needs_review(source, review_state))
     }
 }
 

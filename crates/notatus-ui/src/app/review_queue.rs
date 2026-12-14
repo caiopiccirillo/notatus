@@ -125,8 +125,8 @@ impl NotatusWindow {
             )
     }
 
-    /// Reviews the selected annotation, or the first one on this media when
-    /// none is selected. Accepting or rejecting then selects the next draft
+    /// Reviews the selected annotation, or with none selected, the first one
+    /// on this media that waits for review. Accepting or rejecting then selects the next draft
     /// in the review queue on the same media, so a review pass is one key per
     /// shape. It stays on the media when none is left there, so moving on
     /// is a choice: N goes to the next draft on other media.
@@ -134,7 +134,7 @@ impl NotatusWindow {
         let target = self
             .state
             .selected_annotation()
-            .or_else(|| self.state.adjacent_annotation(Direction::Next));
+            .or_else(|| self.state.first_to_review_on(self.state.selected_asset()?));
         let Some(annotation_id) = target else {
             self.status_message = Some("No annotation to review".to_string());
             cx.notify();

@@ -142,6 +142,10 @@ impl NotatusWindow {
             .unwrap_or(DEFAULT_LABEL_COLOR);
         let selected = self.state.selected_annotation() == Some(annotation_id);
         let hovered = self.hovered_annotation == Some(annotation_id);
+        // What a person drew needs no verdict, so its row shows none, unless
+        // it was given one.
+        let reviewable =
+            self.state.needs_review(annotation) || annotation.review_state != ReviewState::Draft;
         let uuid = annotation_id.as_uuid().as_u128();
         let row_view = view.clone();
         let hover_view = view.clone();
@@ -205,10 +209,14 @@ impl NotatusWindow {
                             .when_some(model_confidence_label(annotation), |row, confidence| {
                                 row.child(format!("· Model {confidence}"))
                             })
-                            .child(review_tag(annotation.review_state)),
+                            .when(reviewable, |row| {
+                                row.child(review_tag(annotation.review_state))
+                            }),
                     ),
             )
-            .child(review_buttons(annotation, view))
+            .when(reviewable, |row| {
+                row.child(review_buttons(annotation, view))
+            })
             .into_any_element()
     }
 }

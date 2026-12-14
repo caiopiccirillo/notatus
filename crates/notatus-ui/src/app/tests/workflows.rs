@@ -9,7 +9,7 @@ use crate::{AnnotationTool, ReviewFilter, UiState};
 use gpui::prelude::*;
 use gpui::{TestAppContext, px};
 use gpui_component::WindowExt as _;
-use notatus_core::{AssetId, BoundingBox, LabelId, ReviewState};
+use notatus_core::{AssetId, BoundingBox, LabelId, ReviewPolicy, ReviewState};
 use notatus_storage::{LocalProjectStore, MANIFEST_FILE, ProjectStore as _};
 
 #[gpui::test]
@@ -533,6 +533,8 @@ fn review_keys_accept_and_reject_then_advance(cx: &mut TestAppContext) {
     let window: gpui::AnyWindowHandle = window_handle.into();
     let ids = view.update(cx, |notatus, _| {
         let (label, assets) = seed_three_media(notatus);
+        // So drawn boxes wait for review.
+        notatus.state.set_review_policy(ReviewPolicy::Everything);
         let ids: Vec<_> = (0..3)
             .map(|i| {
                 let bbox = BoundingBox::from_xywh(i as f64 * 20.0, 0.0, 10.0, 10.0).unwrap();
@@ -583,6 +585,8 @@ fn the_review_queue_crosses_media_only_when_asked(cx: &mut TestAppContext) {
     let window: gpui::AnyWindowHandle = window_handle.into();
     let (assets, first, other_media) = view.update(cx, |notatus, _| {
         let (label, assets) = seed_three_media(notatus);
+        // So drawn boxes wait for review.
+        notatus.state.set_review_policy(ReviewPolicy::Everything);
         let draw = |notatus: &mut NotatusWindow, asset, x: f64| {
             let bbox = BoundingBox::from_xywh(x, 0.0, 10.0, 10.0).unwrap();
             notatus
@@ -638,6 +642,8 @@ fn the_review_filter_limits_where_n_goes(cx: &mut TestAppContext) {
     let window: gpui::AnyWindowHandle = window_handle.into();
     let (assets, car_draft) = view.update(cx, |notatus, cx| {
         let (car, assets) = seed_three_media(notatus);
+        // So drawn boxes wait for review.
+        notatus.state.set_review_policy(ReviewPolicy::Everything);
         let person = notatus.state.dataset().labels[0].id;
         let bbox = BoundingBox::from_xywh(0.0, 0.0, 10.0, 10.0).unwrap();
         notatus

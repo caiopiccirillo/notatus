@@ -48,7 +48,7 @@ pub struct ExportCounts {
     pub media: usize,
     pub annotations: usize,
     pub image_labels: usize,
-    /// Model suggestions left out because nobody has reviewed them.
+    /// Records left out because they still wait for review.
     pub unreviewed: usize,
 }
 
@@ -95,7 +95,7 @@ mod tests {
     use super::*;
     use notatus_core::{
         AnnotationGeometry, AnnotationRecord, AnnotationSource, AssetLocation, AssetRecord,
-        BoundingBox, ClassificationRecord, ModelProvenance,
+        BoundingBox, ClassificationRecord, ModelProvenance, ReviewPolicy,
     };
 
     #[test]
@@ -156,7 +156,7 @@ mod tests {
                 dataset.add_annotation(annotation);
             }
         }
-        let filter = AnnotationFilter::ready_for_training();
+        let filter = AnnotationFilter::ready_for_training(ReviewPolicy::ModelSuggestions);
 
         assert_eq!(
             ExportCounts::of(&dataset, &filter, true),

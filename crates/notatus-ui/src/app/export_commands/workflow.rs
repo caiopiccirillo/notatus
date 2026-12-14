@@ -61,7 +61,8 @@ impl ExportWorkflowIssue {
 impl NotatusWindow {
     pub(in crate::app) fn export_workflow_issue(&self) -> Option<ExportWorkflowIssue> {
         let dataset = self.state.dataset();
-        let everything = ExportCounts::of(dataset, &AnnotationFilter::ready_for_training(), false);
+        let filter = AnnotationFilter::ready_for_training(self.state.review_policy());
+        let everything = ExportCounts::of(dataset, &filter, false);
         if dataset.labels.is_empty() {
             Some(ExportWorkflowIssue::Labels)
         } else if dataset.assets.is_empty() {

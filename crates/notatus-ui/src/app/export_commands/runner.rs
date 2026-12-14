@@ -237,7 +237,8 @@ fn run_export(
     on_image: impl FnMut(usize),
 ) -> Result<String, String> {
     let left_out = request.left_out;
-    let filter = notatus_export::AnnotationFilter::ready_for_training();
+    let filter =
+        notatus_export::AnnotationFilter::ready_for_training(request.dataset.manifest.review);
     let mut formats = Vec::new();
     let mut annotation_count = 0;
     let mut classification_count = 0;
