@@ -97,6 +97,7 @@ impl NotatusWindow {
                 row.child(
                     Button::new("status-done")
                         .small()
+                        .ghost()
                         .icon(Icon::new(IconName::CircleCheck))
                         .label(if done { "Done" } else { "Mark done" })
                         .selected(done)
@@ -112,7 +113,7 @@ impl NotatusWindow {
                 .child(
                     Button::new("status-done-next")
                         .small()
-                        .ghost()
+                        .primary()
                         .label("Done & next")
                         .tooltip_with_action(
                             "Mark done and go to next pending",
