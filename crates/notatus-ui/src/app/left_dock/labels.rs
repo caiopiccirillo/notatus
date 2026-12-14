@@ -1,3 +1,4 @@
+use crate::app::actions::{self, NewLabel};
 use crate::app::helpers::{
     annotation_count_label, hex_color, label_color_button, label_swatch, plural, record_element_id,
     sidebar_count,
@@ -5,7 +6,7 @@ use crate::app::helpers::{
 use crate::app::window::NotatusWindow;
 use crate::app::{DEFAULT_LABEL_COLOR, LABEL_COLORS};
 use gpui::prelude::*;
-use gpui::{App, Context, FontWeight, IntoElement, Window, div, px};
+use gpui::{Action as _, App, Context, FontWeight, IntoElement, Window, div, px};
 use gpui_component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_component::color_picker::ColorPicker;
 use gpui_component::dialog::DialogButtonProps;
@@ -25,21 +26,13 @@ struct LabelMenuContext {
 }
 
 /// The add button, at the end of the dock's tab bar.
-pub(super) fn labels_actions(view: gpui::WeakEntity<NotatusWindow>) -> impl IntoElement {
+pub(super) fn labels_actions() -> impl IntoElement {
     Button::new("labels-add")
         .xsmall()
         .ghost()
         .icon(Icon::new(IconName::Plus))
-        .tooltip_with_action(
-            "New label",
-            &crate::app::actions::NewLabel,
-            Some(crate::app::actions::CONTEXT),
-        )
-        .on_click(move |_, _, cx| {
-            let _ = view.update(cx, |notatus, cx| {
-                notatus.create_label(cx);
-            });
-        })
+        .tooltip_with_action("New label", &NewLabel, Some(actions::CONTEXT))
+        .on_click(|_, window, cx| window.dispatch_action(NewLabel.boxed_clone(), cx))
 }
 
 pub(super) fn labels_content(
@@ -64,11 +57,7 @@ pub(super) fn labels_content(
                     .small()
                     .icon(Icon::new(IconName::Plus))
                     .label("Add label")
-                    .on_click(move |_, _, cx| {
-                        let _ = view.update(cx, |notatus, cx| {
-                            notatus.create_label(cx);
-                        });
-                    }),
+                    .on_click(|_, window, cx| window.dispatch_action(NewLabel.boxed_clone(), cx)),
             )
             .into_any_element();
     }

@@ -2,7 +2,8 @@
 
 use super::support::open_test_window;
 use crate::app::window::{LeftDock, NotatusWindow};
-use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
+use gpui::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext};
+use gpui_component::WindowExt as _;
 use notatus_core::{BoundingBox, LabelId};
 
 /// Labels "Person" and "Car", and a selected box labeled "Person".
@@ -65,4 +66,53 @@ fn a_label_chosen_with_nothing_selected_is_for_the_next_shape(cx: &mut TestAppCo
     view.read_with(cx, |notatus, _| {
         assert_eq!(notatus.state.selected_label(), Some(car));
     });
+}
+
+fn label_names(view: &Entity<NotatusWindow>, cx: &TestAppContext) -> Vec<String> {
+    view.read_with(cx, |notatus, _| {
+        let labels = &notatus.state.dataset().labels;
+        labels.iter().map(|label| label.name.clone()).collect()
+    })
+}
+
+fn has_dialog(window: gpui::AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    cx.update_window(window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap()
+}
+
+#[gpui::test]
+fn a_new_label_is_named_as_it_is_made(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+
+    cx.simulate_keystrokes(window.into(), "secondary-shift-l");
+    cx.run_until_parked();
+    cx.simulate_input(window.into(), "Truck");
+    cx.simulate_keystrokes(window.into(), "enter");
+    cx.run_until_parked();
+
+    assert_eq!(label_names(&view, cx), ["Truck"]);
+    assert!(!has_dialog(window.into(), cx));
+    view.update(cx, |notatus, cx| notatus.undo(cx));
+    assert!(label_names(&view, cx).is_empty(), "one undo step");
+}
+
+#[gpui::test]
+fn a_taken_or_empty_name_keeps_the_question_open(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, _| notatus.state.add_label("Truck"));
+
+    cx.simulate_keystrokes(window.into(), "secondary-shift-l");
+    cx.run_until_parked();
+    cx.simulate_keystrokes(window.into(), "enter");
+    cx.run_until_parked();
+    assert!(has_dialog(window.into(), cx), "no name yet");
+
+    cx.simulate_input(window.into(), " truck");
+    cx.simulate_keystrokes(window.into(), "enter");
+    cx.run_until_parked();
+    assert!(has_dialog(window.into(), cx), "the name is taken");
+
+    cx.simulate_keystrokes(window.into(), "escape");
+    cx.run_until_parked();
+    assert_eq!(label_names(&view, cx), ["Truck"]);
 }

@@ -25,6 +25,7 @@ mod media_import;
 mod media_navigation;
 mod menus;
 mod model_run;
+mod new_label;
 mod palette;
 mod project_commands;
 mod project_session;

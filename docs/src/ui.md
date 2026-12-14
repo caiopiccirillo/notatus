@@ -67,7 +67,7 @@ the top of the file:
 - `catalog.rs`: every command's name, icon, and group
 - `actions.rs`: actions, key bindings, and which method each action runs
 - `edit_commands.rs`: undo, selection, relabeling, and deleting annotations
-- `label_commands.rs`: creating, choosing, and removing labels
+- `label_commands.rs`, `new_label.rs`: creating, choosing, and removing labels
 - `media_navigation.rs`: moving between media and marking them done
 - `palette.rs`, `shortcuts.rs`: the command palette and the shortcut sheet
 - `failures.rs`: failures shown as notifications that stay until dismissed
@@ -158,7 +158,8 @@ are skipped and reported in the status message.
 ## Left Docks
 
 - Media, the default: the media list, with import buttons in the tab bar
-- Labels: the label list, with an add button in the tab bar
+- Labels: the label list, with an add button in the tab bar that asks for the
+  new label's name and refuses one already taken
 
 The media list is gpui-component's virtualized `List`, so only the rows on
 screen are built, however large the project. A search field above it matches

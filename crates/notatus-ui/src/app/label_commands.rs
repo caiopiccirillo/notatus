@@ -2,7 +2,7 @@
 
 use crate::UiState;
 use crate::app::helpers::{hex_color, plural};
-use crate::app::window::{LeftDock, NotatusWindow};
+use crate::app::window::NotatusWindow;
 use crate::app::{DEFAULT_LABEL_COLOR, LABEL_COLORS};
 use gpui::{Context, Window};
 use notatus_core::LabelId;
@@ -11,10 +11,8 @@ use notatus_core::LabelId;
 pub(super) const FALLBACK_LABEL_NAME: &str = "Object";
 
 /// Adds a label with the next palette color, as one undo step.
-pub(super) fn add_colored_label(state: &mut UiState, name: Option<String>) -> LabelId {
-    let label_number = state.dataset().labels.len() + 1;
-    let name = name.unwrap_or_else(|| format!("Label {label_number}"));
-    let color = LABEL_COLORS[(label_number - 1) % LABEL_COLORS.len()].to_string();
+pub(super) fn add_colored_label(state: &mut UiState, name: String) -> LabelId {
+    let color = LABEL_COLORS[state.dataset().labels.len() % LABEL_COLORS.len()].to_string();
     state.batch("Create label", |state| {
         let label_id = state.add_label(name);
         let _ = state.update_label_color(label_id, Some(color));
@@ -33,19 +31,12 @@ pub(super) fn drawing_label(state: &mut UiState) -> (LabelId, bool) {
         return (label_id, false);
     }
     (
-        add_colored_label(state, Some(FALLBACK_LABEL_NAME.to_string())),
+        add_colored_label(state, FALLBACK_LABEL_NAME.to_string()),
         true,
     )
 }
 
 impl NotatusWindow {
-    pub(super) fn create_label(&mut self, cx: &mut Context<Self>) {
-        add_colored_label(&mut self.state, None);
-        self.left_dock = LeftDock::Labels;
-        self.status_message = Some("Created label".to_string());
-        cx.notify();
-    }
-
     pub(super) fn select_label(&mut self, label_id: LabelId, cx: &mut Context<Self>) {
         let result = self.state.select_label(label_id);
         self.show_result(result, cx);
