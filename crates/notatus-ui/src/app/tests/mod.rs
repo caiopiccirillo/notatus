@@ -1,5 +1,6 @@
 //! Tests that open the real window in GPUI's test platform.
 
+mod exporting;
 mod gestures;
 mod saving;
 mod screenshots;

@@ -15,7 +15,7 @@ use crate::{AnnotationTool, UiMutationError, UiState};
 use gpui::prelude::*;
 use gpui::{
     AnyWindowHandle, Context, CursorStyle, Entity, FocusHandle, IntoElement, Pixels, Render,
-    Subscription, Window, div, px,
+    Subscription, Task, Window, div, px,
 };
 use gpui_component::color_picker::{ColorPickerEvent, ColorPickerState};
 use gpui_component::command::CommandState;
@@ -54,6 +54,8 @@ pub(super) struct NotatusWindow {
     pub(super) hovered_annotation: Option<AnnotationId>,
     pub(super) canvas_cursor: Option<CursorStyle>,
     pub(super) export: ExportOptions,
+    /// The export in progress.
+    pub(super) export_job: Option<Task<()>>,
     pub(super) canvas_image_layout: SharedImageLayout,
     pub(super) focus_handle: FocusHandle,
     pub(super) command_state: Entity<CommandState>,
@@ -167,6 +169,7 @@ impl NotatusWindow {
             hovered_annotation: None,
             canvas_cursor: None,
             export: Default::default(),
+            export_job: None,
             canvas_image_layout: Rc::new(RefCell::new(None)),
             focus_handle,
             command_state,

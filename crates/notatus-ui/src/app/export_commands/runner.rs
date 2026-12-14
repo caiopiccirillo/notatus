@@ -1,10 +1,11 @@
+use super::options::ExportOptions;
 use super::workflow::push_export_workflow_notification;
 use crate::app::helpers::plural;
 use crate::app::window::NotatusWindow;
-use gpui::{App, PathPromptOptions, SharedString, Window};
+use gpui::{App, Context, PathPromptOptions, SharedString, Window};
 use gpui_component::WindowExt as _;
 use gpui_component::notification::Notification;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub(in crate::app) fn export_annotations(
     view: gpui::WeakEntity<NotatusWindow>,
@@ -42,29 +43,8 @@ pub(in crate::app) fn export_annotations(
                 let Some(output_dir) = paths.into_iter().next() else {
                     return;
                 };
-                let export_request = view.update_in(window, |notatus, _, _| ExportRequest {
-                    dataset: notatus.state.dataset().clone(),
-                    yolo: notatus.export.yolo,
-                    coco: notatus.export.coco,
-                    classifications: notatus.export.classifications,
-                    finished_only: notatus.export.finished_only,
-                });
-                let result = export_request
-                    .map_err(|_| "window closed".to_string())
-                    .and_then(|request| run_export(request, &output_dir));
                 let _ = view.update_in(window, |notatus, window, cx| {
-                    match result {
-                        Ok(summary) => {
-                            push_export_success_notification(summary.clone(), window, cx);
-                            notatus.status_message = Some(summary);
-                        }
-                        Err(error) => {
-                            let message = format!("Export failed: {error}");
-                            push_export_error_notification(message.clone(), window, cx);
-                            notatus.status_message = Some(message);
-                        }
-                    }
-                    cx.notify();
+                    notatus.start_export(output_dir, window, cx);
                 });
             }
             Ok(Ok(None)) => {
@@ -93,12 +73,67 @@ pub(in crate::app) fn export_annotations(
         .detach();
 }
 
+impl NotatusWindow {
+    pub(in crate::app) fn is_exporting(&self) -> bool {
+        self.export_job.is_some()
+    }
+
+    /// Exports the project as it is now to `output_dir` on a background
+    /// thread, since copying the images can take minutes, and reports the
+    /// result. Only one export runs at a time: two into the same folder
+    /// would overwrite each other's files.
+    pub(in crate::app) fn start_export(
+        &mut self,
+        output_dir: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_exporting() {
+            self.status_message = Some("An export is already in progress".to_string());
+            return cx.notify();
+        }
+        let request = ExportRequest {
+            dataset: self.state.dataset().clone(),
+            options: self.export,
+        };
+        let export = cx
+            .background_executor()
+            .spawn(async move { run_export(request, &output_dir) });
+        self.export_job = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = export.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.finish_export(result, window, cx)
+            });
+        }));
+        self.status_message = Some("Exporting…".to_string());
+        cx.notify();
+    }
+
+    fn finish_export(
+        &mut self,
+        result: Result<String, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.export_job = None;
+        match result {
+            Ok(summary) => {
+                push_export_success_notification(summary.clone(), window, cx);
+                self.status_message = Some(summary);
+            }
+            Err(error) => {
+                let message = format!("Export failed: {error}");
+                push_export_error_notification(message.clone(), window, cx);
+                self.status_message = Some(message);
+            }
+        }
+        cx.notify();
+    }
+}
+
 struct ExportRequest {
     dataset: notatus_core::Dataset,
-    yolo: bool,
-    coco: bool,
-    classifications: bool,
-    finished_only: bool,
+    options: ExportOptions,
 }
 
 struct ExportResultNotification;
@@ -132,7 +167,7 @@ fn push_export_error_notification(
 
 fn run_export(mut request: ExportRequest, output_dir: &Path) -> Result<String, String> {
     let mut left_out = 0;
-    if request.finished_only {
+    if request.options.finished_only {
         let selected = notatus_export::finished_media(&request.dataset);
         left_out = request.dataset.assets.len() - selected.assets.len();
         request.dataset = selected;
@@ -143,7 +178,7 @@ fn run_export(mut request: ExportRequest, output_dir: &Path) -> Result<String, S
     let mut classification_count = 0;
 
     let mut skipped_polygons = 0;
-    if request.yolo {
+    if request.options.yolo {
         let summary = notatus_export::yolo::write_detection_export(
             &request.dataset,
             &filter,
@@ -155,7 +190,7 @@ fn run_export(mut request: ExportRequest, output_dir: &Path) -> Result<String, S
         annotation_count = annotation_count.max(summary.annotation_count);
     }
 
-    if request.coco {
+    if request.options.coco {
         let summary = notatus_export::coco::write_detection_export(
             &request.dataset,
             &filter,
@@ -166,7 +201,7 @@ fn run_export(mut request: ExportRequest, output_dir: &Path) -> Result<String, S
         annotation_count = annotation_count.max(summary.annotation_count);
     }
 
-    if request.classifications {
+    if request.options.classifications {
         let summary = notatus_export::classification::write_classification_export(
             &request.dataset,
             &filter,
@@ -229,10 +264,12 @@ mod tests {
     fn request(finished_only: bool) -> ExportRequest {
         ExportRequest {
             dataset: two_media_dataset(),
-            yolo: false,
-            coco: true,
-            classifications: false,
-            finished_only,
+            options: ExportOptions {
+                yolo: false,
+                coco: true,
+                classifications: false,
+                finished_only,
+            },
         }
     }
 
