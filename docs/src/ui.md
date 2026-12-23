@@ -85,7 +85,8 @@ the top of the file:
 - `review_queue.rs`: accepting and rejecting, stepping through the queue across
   media, and the queue's filter
 - `export_commands/`: the export dialog and writing exports
-- `canvas/`: drawing the image and overlays, hit testing, and mouse gestures
+- `canvas/`: drawing the image and overlays, hit testing, mouse gestures, and
+  the cache that frees images shown long ago (`recent_images.rs`)
 - `tools/`: tool definitions, in-progress drawing state, and the toolbar
 - `menus.rs`: the application menus
 - `dock.rs`, `left_dock/`, `right_dock/`, `status_bar.rs`, `titlebar.rs`,

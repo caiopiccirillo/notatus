@@ -2,8 +2,8 @@
 //! trackpad.
 
 use super::support::open_test_window;
-use crate::AnnotationTool;
 use crate::app::window::NotatusWindow;
+use crate::{AnnotationTool, Direction};
 use gpui::{
     KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, PinchEvent,
     Pixels, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, VisualTestContext, px,
@@ -713,4 +713,46 @@ fn changing_images_keeps_the_polygon_being_drawn(cx: &mut TestAppContext) {
     assert_eq!(canvas.points(), 3);
     canvas.press("d");
     assert_eq!(canvas.points(), 1);
+}
+
+#[gpui::test]
+fn images_shown_long_ago_are_let_go(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        for name in ["a", "b", "c", "d"] {
+            let path = dir.path().join(format!("{name}.png"));
+            image::RgbImage::new(8, 8).save(&path).unwrap();
+            notatus
+                .state
+                .add_local_image_asset(path.to_string_lossy(), 8, 8)
+                .unwrap();
+        }
+        // Room for three decoded images.
+        let room = 3 * 8 * 8 * 4;
+        notatus
+            .images
+            .update(cx, |images, _| images.set_budget(room));
+        let first = notatus.state.dataset().assets[0].id;
+        notatus.state.select_asset(first).unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let step = |direction, cx: &mut TestAppContext| {
+        view.update(cx, |notatus, cx| notatus.step_media(direction, false, cx));
+        cx.run_until_parked();
+        view.read_with(cx, |notatus, cx| notatus.images.read(cx).names())
+    };
+
+    step(Direction::Next, cx);
+    assert_eq!(step(Direction::Next, cx), ["a.png", "b.png", "c.png"]);
+    assert_eq!(step(Direction::Next, cx), ["b.png", "c.png", "d.png"]);
+    // Going back keeps what was shown last, not what was opened last.
+    assert_eq!(step(Direction::Previous, cx), ["b.png", "d.png", "c.png"]);
+
+    // The two latest stay even when they alone take too much.
+    view.update(cx, |notatus, cx| {
+        notatus.images.update(cx, |images, _| images.set_budget(1));
+    });
+    assert_eq!(step(Direction::Next, cx), ["c.png", "d.png"]);
 }
