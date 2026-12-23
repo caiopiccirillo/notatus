@@ -101,10 +101,12 @@ and is retried after the next edit.
 `LocalProjectStore::load_dataset()` is strict:
 
 1. Reads the manifest.
-2. Reads labels, defaulting to an empty list if the file does not exist.
-3. Reads assets, annotations, and classifications, defaulting to empty lists
-   if the files do not exist.
-4. Validates the reconstructed dataset, failing on the first problem.
+2. Reads labels, assets, annotations, and classifications. A file that is not
+   there is an error, not an empty list: saves always write all of them, so
+   it was lost, or never fetched with a tool such as DVC, and the next save
+   would write the emptiness over it. Only classifications may be absent, in
+   projects saved before they existed.
+3. Validates the reconstructed dataset, failing on the first problem.
 
 `LocalProjectStore::load_dataset_with_report()` is what the app uses to open
 projects. A single bad record no longer makes a project impossible to open:
