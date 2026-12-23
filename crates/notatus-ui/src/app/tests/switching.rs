@@ -1,13 +1,15 @@
 //! Work under way while another project replaces the open one.
 
 use super::support::open_test_window;
+use crate::UiState;
 use crate::app::leaving::Leave;
+use crate::app::project_commands::save_project_as;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{Entity, TestAppContext, WindowHandle};
 use gpui_component::{Root, WindowExt as _};
-use notatus_storage::{LocalProjectStore, ProjectStore as _};
+use notatus_storage::{CLASSIFICATIONS_FILE, LocalProjectStore, ProjectStore as _};
 use std::path::Path;
 
 fn labels_in(folder: &Path) -> Vec<String> {
@@ -90,4 +92,61 @@ fn edits_to_an_unsaved_project_while_another_opens_ask_again(cx: &mut TestAppCon
         .update_window(window.into(), |_, window, cx| window.has_active_dialog(cx))
         .unwrap();
     assert!(asked);
+}
+
+/// Puts the project in `folder` in the window, as opening it does.
+fn switch_to(folder: &Path, view: &Entity<NotatusWindow>, cx: &mut TestAppContext) {
+    let dataset = LocalProjectStore::new(folder).load_dataset().unwrap();
+    view.update(cx, |notatus, cx| {
+        notatus.state = UiState::from_dataset(dataset).unwrap();
+        notatus.autosave.reset();
+        notatus.project_location = ProjectLocation::local(folder);
+        cx.notify();
+    });
+}
+
+fn save_as(window: WindowHandle<Root>, view: &Entity<NotatusWindow>, cx: &mut TestAppContext) {
+    cx.update_window(window.into(), |_, window, cx| {
+        save_project_as(view.downgrade(), window, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_copy_finished_after_a_switch_leaves_the_new_project_alone(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let [mine, other, copy] = ["mine", "other", "copy"].map(|name| dir.path().join(name));
+    let (window, view) = open_beside_another(&mine, &other, cx);
+    save_as(window, &view, cx);
+    let target = copy.clone();
+    cx.simulate_new_path_selection(move |_| Some(target));
+    while !copy.join(CLASSIFICATIONS_FILE).exists() {
+        assert!(cx.executor().tick(), "the copy is never written");
+    }
+
+    switch_to(&other, &view, cx);
+    cx.run_until_parked();
+
+    view.read_with(cx, |notatus, _| {
+        assert_eq!(project_name(notatus), "other");
+        assert_eq!(notatus.project_location, ProjectLocation::local(&other));
+    });
+    let copied = LocalProjectStore::new(&copy).load_dataset().unwrap();
+    assert_eq!(copied.manifest.project.name, "mine");
+}
+
+#[gpui::test]
+fn a_folder_chosen_for_one_project_never_gets_another(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let [mine, other, copy] = ["mine", "other", "copy"].map(|name| dir.path().join(name));
+    let (window, view) = open_beside_another(&mine, &other, cx);
+    save_as(window, &view, cx);
+
+    switch_to(&other, &view, cx);
+    let target = copy.clone();
+    cx.simulate_new_path_selection(move |_| Some(target));
+    cx.run_until_parked();
+
+    assert!(!copy.exists());
 }

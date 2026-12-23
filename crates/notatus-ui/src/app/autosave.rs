@@ -93,6 +93,11 @@ impl AutosaveState {
         }
     }
 
+    /// Differs once another project, or another version of it, is loaded.
+    pub(super) fn generation(&self) -> u64 {
+        self.generation
+    }
+
     pub(super) fn is_saving(&self) -> bool {
         self.saving
     }
