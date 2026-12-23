@@ -118,8 +118,13 @@ impl NotatusWindow {
     /// Schedules a save when the dataset changed since the last save.
     /// Call after every update that may have mutated state.
     pub(super) fn schedule_autosave(&mut self, cx: &mut Context<Self>) {
+        if !self.state.is_dirty() {
+            // Undone to what is saved. Redoing it comes back to a revision
+            // that was scheduled before and is due again.
+            self.autosave.scheduled_revision = None;
+            return;
+        }
         if !self.autosave.enabled
-            || !self.state.is_dirty()
             || self.project_location.path().is_none()
             || self.autosave.changed_on_disk
             || self.autosave.scheduled_revision == Some(self.state.revision())

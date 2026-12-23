@@ -2,6 +2,7 @@
 
 use super::support::{open_test_window, press_keys};
 use crate::UiState;
+use crate::app::autosave::AUTOSAVE_DELAY;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
@@ -403,4 +404,32 @@ fn closing_anyway_after_a_failed_save_is_one_tab_away(cx: &mut TestAppContext) {
     press_keys(window.into(), "tab enter", cx);
 
     assert!(cx.windows().is_empty());
+}
+
+#[gpui::test]
+fn an_edit_undone_and_redone_is_autosaved(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, view) = open_test_window(cx);
+    let wait = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(AUTOSAVE_DELAY);
+        cx.run_until_parked();
+    };
+    view.update(cx, |notatus, cx| {
+        notatus.project_location = ProjectLocation::local(dir.path());
+        notatus.save_now(cx);
+    });
+    wait(cx);
+
+    view.update(cx, |notatus, cx| {
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.update(cx, |notatus, cx| notatus.undo(cx));
+    wait(cx);
+    view.update(cx, |notatus, cx| notatus.redo(cx));
+    wait(cx);
+
+    assert_eq!(saved_label_count(dir.path()), 1);
 }
