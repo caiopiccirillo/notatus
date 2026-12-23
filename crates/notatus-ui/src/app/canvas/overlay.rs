@@ -5,7 +5,10 @@ use crate::app::tools::{DrawingState, PolygonDrawingState};
 use gpui::{
     App, Bounds, Pixels, Point, SharedString, Window, bounds, fill, outline, px, rgb, size,
 };
-use notatus_core::{AnnotationGeometry, AnnotationId, BoundingBox, Polygon};
+use notatus_core::{
+    AnnotationGeometry, AnnotationId, AnnotationRecord, BoundingBox, Polygon, ReviewPolicy,
+    ReviewState,
+};
 
 const HANDLE_DIAMETER_PX: f32 = 10.0;
 const POLYGON_VERTEX_DIAMETER_PX: f32 = 8.0;
@@ -21,9 +24,35 @@ pub(super) struct AnnotationOverlay {
     pub(super) label: Option<SharedString>,
     /// Drawn faintly, to focus on the selected annotation.
     pub(super) dimmed: bool,
-    /// Rejected in review: drawn dashed and faded.
-    pub(super) rejected: bool,
+    pub(super) review: OverlayReview,
 }
+
+/// What the outline says about a shape's review.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum OverlayReview {
+    /// Nothing left to decide: a solid outline.
+    Settled,
+    /// Waits for a decision: dashed, like something not yet final.
+    Waiting,
+    /// Rejected, so it is left out of exports: faded.
+    Rejected,
+}
+
+impl OverlayReview {
+    pub(super) fn of(annotation: &AnnotationRecord, policy: ReviewPolicy) -> Self {
+        if policy.needs_review(&annotation.source, annotation.review_state) {
+            Self::Waiting
+        } else if annotation.review_state == ReviewState::Rejected {
+            Self::Rejected
+        } else {
+            Self::Settled
+        }
+    }
+}
+
+/// Dash and gap lengths for outlines drawn as paths, as multiples of their
+/// width, close to what GPUI draws for a dashed border.
+const DASH_PATTERN: [f32; 2] = [3.0, 2.0];
 
 const DIMMED_ALPHA: f32 = 0.25;
 const LABEL_FONT_PX: f32 = 12.0;
@@ -41,7 +70,7 @@ impl AnnotationOverlay {
         let alpha = (base + emphasis).min(1.0);
         if self.dimmed {
             alpha * DIMMED_ALPHA
-        } else if self.rejected {
+        } else if self.review == OverlayReview::Rejected {
             alpha * 0.5
         } else {
             alpha
@@ -51,8 +80,8 @@ impl AnnotationOverlay {
     fn stroke(&self) -> gpui::Rgba {
         let alpha = if self.dimmed {
             DIMMED_ALPHA
-        } else if self.rejected {
-            0.7
+        } else if self.review == OverlayReview::Rejected {
+            0.4
         } else {
             1.0
         };
@@ -60,10 +89,9 @@ impl AnnotationOverlay {
     }
 
     fn border_style(&self) -> gpui::BorderStyle {
-        if self.rejected {
-            gpui::BorderStyle::Dashed
-        } else {
-            gpui::BorderStyle::Solid
+        match self.review {
+            OverlayReview::Waiting => gpui::BorderStyle::Dashed,
+            OverlayReview::Settled | OverlayReview::Rejected => gpui::BorderStyle::Solid,
         }
     }
 
@@ -291,6 +319,7 @@ fn paint_polygon_annotation(
     paint_polyline_path(
         &points,
         true,
+        annotation.border_style(),
         annotation.stroke_width(),
         annotation.stroke(),
         window,
@@ -335,6 +364,7 @@ fn paint_closed_polygon_path(points: &[Point<Pixels>], color: gpui::Rgba, window
 fn paint_polyline_path(
     points: &[Point<Pixels>],
     closed: bool,
+    style: gpui::BorderStyle,
     width: Pixels,
     color: gpui::Rgba,
     window: &mut Window,
@@ -344,6 +374,9 @@ fn paint_polyline_path(
     }
 
     let mut path = gpui::PathBuilder::stroke(width);
+    if style == gpui::BorderStyle::Dashed {
+        path = path.dash_array(&DASH_PATTERN.map(|length| width * length));
+    }
     path.move_to(points[0]);
     for point in &points[1..] {
         path.line_to(*point);
@@ -431,7 +464,52 @@ pub(super) fn paint_polygon_preview(
     }
 
     if points.len() >= 2 {
-        paint_polyline_path(&points, false, px(2.0), hex_to_rgba(preview_color), window);
+        paint_polyline_path(
+            &points,
+            false,
+            gpui::BorderStyle::Solid,
+            px(2.0),
+            hex_to_rgba(preview_color),
+            window,
+        );
     }
     paint_polygon_vertices(&points, preview_color, window);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use notatus_core::{AssetId, LabelId, ModelProvenance};
+
+    #[test]
+    fn only_shapes_waiting_for_review_stand_out() {
+        let bbox = AnnotationGeometry::Bbox(BoundingBox::from_xywh(1.0, 1.0, 2.0, 2.0).unwrap());
+        let drawn = AnnotationRecord::new_human(AssetId::new(), LabelId::new(), bbox.clone(), None);
+        let mut suggested = AnnotationRecord::new_model(
+            AssetId::new(),
+            LabelId::new(),
+            bbox,
+            ModelProvenance {
+                name: "detector".to_string(),
+                version: None,
+                invocation_id: None,
+                metadata: Default::default(),
+            },
+            Some(0.9),
+        );
+        let of = |annotation: &AnnotationRecord| {
+            OverlayReview::of(annotation, ReviewPolicy::ModelSuggestions)
+        };
+
+        assert_eq!(of(&drawn), OverlayReview::Settled);
+        assert_eq!(of(&suggested), OverlayReview::Waiting);
+        assert_eq!(
+            OverlayReview::of(&drawn, ReviewPolicy::Everything),
+            OverlayReview::Waiting
+        );
+        suggested.set_review_state(ReviewState::Rejected);
+        assert_eq!(of(&suggested), OverlayReview::Rejected);
+        suggested.accept();
+        assert_eq!(of(&suggested), OverlayReview::Settled);
+    }
 }

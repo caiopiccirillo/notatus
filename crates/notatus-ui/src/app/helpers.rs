@@ -181,7 +181,7 @@ pub(super) fn review_tag(state: ReviewState) -> impl IntoElement {
     use notatus_core::ReviewState;
 
     let (tag, text) = match state {
-        ReviewState::Draft => (Tag::secondary(), "Draft"),
+        ReviewState::Draft => (Tag::secondary(), "To review"),
         ReviewState::Reviewed => (Tag::info(), "Reviewed"),
         ReviewState::Accepted => (Tag::success(), "Accepted"),
         ReviewState::Rejected => (Tag::danger(), "Rejected"),

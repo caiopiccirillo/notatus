@@ -277,8 +277,14 @@ impl Change<'_> {
     }
 
     pub(super) fn rename_project(&mut self, name: String) {
+        self.edit_manifest(|dataset| dataset.rename_project(name));
+    }
+
+    /// Runs an edit that touches only the manifest. Repeated edits, like the
+    /// letters of a name, fold into one operation.
+    pub(super) fn edit_manifest(&mut self, edit: impl FnOnce(&mut Dataset)) {
         let before = self.dataset.manifest.clone();
-        self.dataset.rename_project(name);
+        edit(self.dataset);
         let after = self.dataset.manifest.clone();
         if let Some(Op::Manifest {
             after: last_after, ..

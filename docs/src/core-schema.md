@@ -42,6 +42,11 @@ and lookup helpers for assets and labels.
 - created timestamp
 - updated timestamp
 - arbitrary metadata
+- `review`: whose annotations wait for review. `model_suggestions`, the
+  default, counts what people draw or import as finished right away.
+  `everything` is for teams where a second person checks that work too. The
+  default is left out of the saved manifest, and
+  `ReviewPolicy::needs_review()` applies it to a record.
 
 The current schema version is `1`.
 

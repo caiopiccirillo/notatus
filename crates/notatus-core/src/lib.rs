@@ -11,7 +11,8 @@ mod ids;
 pub use dataset::{
     AnnotationRecord, AnnotationSource, AssetKind, AssetLocation, AssetRecord, AssetStatus,
     CURRENT_SCHEMA_VERSION, ClassificationRecord, Dataset, DatasetSplit, ImportProvenance, Label,
-    Metadata, ModelProvenance, ProjectManifest, ProjectMetadata, ReviewState, ValidationError,
+    Metadata, ModelProvenance, ProjectManifest, ProjectMetadata, ReviewPolicy, ReviewState,
+    ValidationError,
 };
 pub use geometry::{
     AnnotationGeometry, BoundingBox, GeometryError, ImageDimensions, Point, Polygon,

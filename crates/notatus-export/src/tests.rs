@@ -1,7 +1,7 @@
 use super::*;
 use notatus_core::{
     AnnotationGeometry, AnnotationRecord, AssetLocation, AssetRecord, BoundingBox,
-    ClassificationRecord, Dataset, DatasetSplit, Point, Polygon,
+    ClassificationRecord, Dataset, DatasetSplit, Point, Polygon, ReviewPolicy,
 };
 
 fn sample_dataset() -> Dataset {
@@ -103,7 +103,7 @@ fn exports_coco_polygon_segmentation_dataset() {
 fn exports_image_classifications() {
     let rows = classification::export_classifications(
         &classification_dataset(),
-        &AnnotationFilter::ready_for_training(),
+        &AnnotationFilter::ready_for_training(ReviewPolicy::default()),
     )
     .unwrap();
 
@@ -345,7 +345,7 @@ fn writes_classification_export_layout() {
 
     let summary = classification::write_classification_export(
         &classification_dataset(),
-        &AnnotationFilter::ready_for_training(),
+        &AnnotationFilter::ready_for_training(ReviewPolicy::default()),
         output.path(),
     )
     .unwrap();
@@ -440,12 +440,21 @@ fn training_filter_leaves_out_unreviewed_model_predictions() {
     let mut model_accepted =
         AnnotationRecord::new_model(asset_id, label_id, bbox, model.clone(), Some(0.8));
     model_accepted.accept();
-    let filter = AnnotationFilter::ready_for_training();
+    let filter = AnnotationFilter::ready_for_training(ReviewPolicy::ModelSuggestions);
 
     assert!(filter.accepts(&human_draft));
     assert!(!filter.accepts(&model_draft));
     assert!(filter.accepts(&model_accepted));
     assert!(AnnotationFilter::all_non_rejected().accepts(&model_draft));
+
+    // With a second check, drawn shapes wait for it too.
+    let checked = AnnotationFilter::ready_for_training(ReviewPolicy::Everything);
+    assert!(!checked.accepts(&human_draft));
+    assert!(checked.accepts(&model_accepted));
+    // Image labels have no review step, so a person's still count.
+    assert!(
+        checked.accepts_classification(&ClassificationRecord::new_human(asset_id, label_id, None))
+    );
 
     dataset.add_classification(ClassificationRecord::new_model(
         asset_id,

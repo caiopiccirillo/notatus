@@ -2,14 +2,15 @@
 
 use super::{Direction, UiMutationError, UiState};
 use notatus_core::{
-    AnnotationId, AnnotationRecord, AnnotationSource, AssetId, LabelId, ReviewState,
+    AnnotationId, AnnotationRecord, AnnotationSource, AssetId, LabelId, ReviewPolicy, ReviewState,
 };
 use std::collections::{BTreeSet, HashMap};
 
-/// Which drafts the review queue visits. The default visits every draft.
+/// Which of the annotations that wait for review the queue visits. The
+/// default visits them all.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ReviewFilter {
-    /// Only drafts with this label.
+    /// Only annotations with this label.
     pub label: Option<LabelId>,
     /// Only model suggestions less confident than this, from 0 to 1. Shapes
     /// a person drew have no confidence, so this leaves them out.
@@ -21,9 +22,10 @@ impl ReviewFilter {
         self.label.is_some() || self.below_confidence.is_some()
     }
 
-    /// Whether the queue visits `annotation`: a draft that matches.
-    pub fn accepts(&self, annotation: &AnnotationRecord) -> bool {
-        annotation.review_state == ReviewState::Draft
+    /// Whether the queue visits `annotation`: it waits for review under
+    /// `policy` and matches.
+    pub fn accepts(&self, annotation: &AnnotationRecord, policy: ReviewPolicy) -> bool {
+        policy.needs_review(&annotation.source, annotation.review_state)
             && self.label.is_none_or(|label| annotation.label_id == label)
             && self.below_confidence.is_none_or(|threshold| {
                 annotation
@@ -67,7 +69,40 @@ impl UiState {
         self.review_filter = filter;
     }
 
-    /// How many drafts the review queue still has to visit.
+    pub fn review_policy(&self) -> ReviewPolicy {
+        self.dataset.manifest.review
+    }
+
+    /// Chooses whose annotations wait for review. Saved with the project,
+    /// and one undo step.
+    pub fn set_review_policy(&mut self, policy: ReviewPolicy) {
+        if self.review_policy() == policy {
+            return;
+        }
+        self.change("Change review", None, |change| {
+            change.edit_manifest(|dataset| dataset.manifest.review = policy)
+        });
+    }
+
+    /// Whether `annotation` still waits for review.
+    pub fn needs_review(&self, annotation: &AnnotationRecord) -> bool {
+        self.review_policy()
+            .needs_review(&annotation.source, annotation.review_state)
+    }
+
+    fn in_review_queue(&self, annotation: &AnnotationRecord) -> bool {
+        self.review_filter.accepts(annotation, self.review_policy())
+    }
+
+    /// The first annotation on `asset_id` the review queue visits.
+    pub fn first_to_review_on(&self, asset_id: AssetId) -> Option<AnnotationId> {
+        self.annotations_on(asset_id)
+            .into_iter()
+            .find(|annotation| self.in_review_queue(annotation))
+            .map(|annotation| annotation.id)
+    }
+
+    /// How many annotations the review queue still has to visit.
     pub fn review_queue_len(&self) -> usize {
         self.index().review_queue
     }
@@ -92,7 +127,7 @@ impl UiState {
             .position(|annotation| annotation.id == from)?;
         (1..on_asset.len())
             .map(|offset| on_asset[(start + offset) % on_asset.len()])
-            .find(|annotation| self.review_filter.accepts(annotation))
+            .find(|annotation| self.in_review_queue(annotation))
             .map(|annotation| annotation.id)
     }
 
@@ -144,8 +179,7 @@ impl UiState {
             .iter()
             .enumerate()
             .filter(|(_, annotation)| {
-                self.review_filter.accepts(annotation)
-                    && Some(annotation.id) != self.selected_annotation
+                self.in_review_queue(annotation) && Some(annotation.id) != self.selected_annotation
             })
             .filter_map(|(index, annotation)| Some((position(index, annotation)?, annotation.id)))
             .collect();

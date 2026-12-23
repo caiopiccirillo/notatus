@@ -1,7 +1,7 @@
 //! Moving between media and marking them done.
 
 use crate::Direction;
-use crate::app::helpers::plural;
+use crate::app::helpers::{annotation_count_label, plural};
 use crate::app::window::NotatusWindow;
 use gpui::Context;
 use notatus_core::{AssetId, AssetStatus};
@@ -60,7 +60,10 @@ impl NotatusWindow {
         match self.state.set_asset_status(asset_id, status) {
             Ok(()) => {
                 self.status_message = Some(match status {
-                    AssetStatus::Done => "Marked media done".to_string(),
+                    AssetStatus::Done => format!(
+                        "Marked media done{}",
+                        self.still_to_review(asset_id).unwrap_or_default()
+                    ),
                     AssetStatus::Pending => "Marked media pending".to_string(),
                 });
             }
@@ -84,12 +87,31 @@ impl NotatusWindow {
             .adjacent_asset(Some(asset_id), Direction::Next, true)
             .or_else(|| self.state.adjacent_asset(None, Direction::Next, true));
         match next {
-            Some(next) => self.go_to_media(next, cx),
+            Some(next) => {
+                self.go_to_media(next, cx);
+                // The image is off screen now, so say what it left behind.
+                if let Some(waiting) = self.still_to_review(asset_id) {
+                    self.status_message = Some(format!("Marked media done{waiting}"));
+                }
+            }
             None => {
-                self.status_message = Some("All media done".to_string());
+                self.status_message = Some(match self.state.index().to_review {
+                    0 => "All media done".to_string(),
+                    count => format!(
+                        "All media done, with {} still to review",
+                        annotation_count_label(count)
+                    ),
+                });
                 cx.notify();
             }
         }
+    }
+
+    /// How many annotations on a media still wait for review, if any, to add
+    /// to a message: exports leave them out even from media marked done.
+    fn still_to_review(&self, asset_id: AssetId) -> Option<String> {
+        let count = self.state.index().to_review_count(asset_id);
+        (count > 0).then(|| format!(", with {} still to review", annotation_count_label(count)))
     }
 
     pub(super) fn remove_asset(&mut self, asset_id: AssetId, cx: &mut Context<Self>) {

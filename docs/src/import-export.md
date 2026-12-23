@@ -13,10 +13,12 @@ Implemented filters:
 
 - `accepted_and_reviewed`
 - `all_non_rejected`
-- `ready_for_training`: reviewed and accepted records, plus drafts a person
-  drew or imported. Model predictions still in draft are left out, because
-  nobody has checked them. The desktop app exports with this filter, for
-  object annotations and image labels alike.
+- `ready_for_training(policy)`: every record that is not rejected and that the
+  project's `ReviewPolicy` wants no review of. Model predictions still in
+  draft are always left out, because nobody has checked them. With a second
+  check on, so are drawn and imported shapes nobody has accepted. Image labels
+  people add always count, as they have no review step. The desktop app
+  exports with this filter.
 
 The default filter exports accepted and reviewed annotations only.
 

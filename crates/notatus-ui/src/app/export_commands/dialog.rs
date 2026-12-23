@@ -67,7 +67,7 @@ impl ExportSummary {
             options,
             counts: ExportCounts::of(
                 dataset,
-                &AnnotationFilter::ready_for_training(),
+                &AnnotationFilter::ready_for_training(notatus.state.review_policy()),
                 options.finished_only,
             ),
             media: dataset.assets.len(),
@@ -101,8 +101,8 @@ impl ExportSummary {
     fn left_out_message(&self) -> String {
         match self.counts.unreviewed {
             0 => "Rejected annotations are left out.".to_string(),
-            1 => "1 model suggestion nobody has reviewed is left out.".to_string(),
-            count => format!("{count} model suggestions nobody has reviewed are left out."),
+            1 => "1 annotation waiting for review is left out.".to_string(),
+            count => format!("{count} annotations waiting for review are left out."),
         }
     }
 }
@@ -244,10 +244,10 @@ mod tests {
     }
 
     #[test]
-    fn unreviewed_suggestions_are_counted() {
+    fn annotations_waiting_for_review_are_counted() {
         assert_eq!(
             summary(ExportOptions::default()).left_out_message(),
-            "4 model suggestions nobody has reviewed are left out."
+            "4 annotations waiting for review are left out."
         );
     }
 }

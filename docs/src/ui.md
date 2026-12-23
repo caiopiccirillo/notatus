@@ -78,7 +78,7 @@ the top of the file:
 - `media_import.rs`: importing files and folders
 - `model_run.rs`, `runner_settings.rs`: running models and remembering each
   project's runner
-- `review_queue.rs`: accepting and rejecting, stepping through drafts across
+- `review_queue.rs`: accepting and rejecting, stepping through the queue across
   media, and the queue's filter
 - `export_commands/`: the export dialog and writing exports
 - `canvas/`: drawing the image and overlays, hit testing, and mouse gestures
@@ -98,7 +98,7 @@ name and save state on the right, the one place the save state is shown. The
 menus are gpui `Menu`s of actions: macOS shows them in its own menu bar, and
 Linux and Windows draw them with `gpui-component::menu::AppMenuBar`. Each item
 shows the key bound to its action. The catalog says what each command needs (a
-current media, a selection, drafts to review, a running model, a step to undo)
+current media, a selection, annotations to review, a running model, a step to undo)
 and which toggle it shows; the window rebuilds the menus whenever that changes,
 so items that cannot run are greyed out and toggles that are on are ticked. On
 Linux the window may draw its own
@@ -163,9 +163,9 @@ are skipped and reported in the status message.
 The media list is gpui-component's virtualized `List`, so only the rows on
 screen are built, however large the project. A search field above it matches
 names and folders, and the filter button narrows it to media not done, done,
-or with drafts to review. Each row starts with a green check when the media is
+or with annotations to review. Each row starts with a green check when the media is
 done or a hollow circle when it is not, then its name and annotation count,
-after an amber dot while drafts wait for review; hovering the count gives both
+after a blue dot while any wait for review; hovering the count gives both
 numbers. The list marks the current media
 and scrolls to it when it changes. Removing media, which also removes its
 annotations, is in the row's right-click menu.
@@ -198,24 +198,34 @@ dragged past the edge is created at the edge and a move stays one undo step.
 
 Ctrl+R runs the project's model runner on the current image and Ctrl+Shift+R
 on every unfinished image; the sparkle button in the canvas toolbar does the
-former. Suggestions arrive as drafts whose tags show the model's confidence,
+former. Suggestions arrive with a dashed outline, which any shape waiting for
+review has, and tags that show the model's confidence,
 ready for the Y/X review keys. See [Pre-Annotation](inference.md).
 
 ## Review Queue
 
-The review queue is every draft in the project: media in list order, and each
-media's annotations in the order they were made. N goes to the next draft and
-Shift+N to the previous one, moving to its media, wrapping around at the end.
+The review queue is every annotation that waits for review: media in list
+order, and each media's annotations in the order they were made. By default
+only model suggestions wait. Shapes a person draws count right away, so their
+rows show no review state and no accept and reject buttons. N goes to the next
+one to review and Shift+N to the previous one, moving to its media, wrapping around at the end.
 With no annotation selected, the queue starts at the current media.
 
-Y and X review the selected annotation and move to the next draft on the same
-media. When none is left there, the app stays on the image and the status bar
-says so, so moving on is a choice: N goes on to the next media with drafts.
+Y and X review the selected annotation, or the first one waiting when none is
+selected, and move to the next one on the same media. When none is left there, the app stays on the image and the status bar
+says so, so moving on is a choice: N goes on to the next media with any.
 
-The "To review" section of the Annotations dock shows how many drafts are left,
+In teams where a second person checks the work, turn on "Second check" in the
+Details dock or Review → Second check for drawn shapes. Shapes people drew or
+imported then wait for review too, those already in the project included, and
+exports leave them out until someone accepts them. The choice is saved with the
+project. Notatus does not know who is at the keyboard, so it cannot tell
+whether the reviewer is someone else.
+
+The "To review" section of the Annotations dock shows how many are left,
 with previous and next buttons and two filters: one label, and model
 suggestions below a confidence (90%, 75%, 50%, or 25%), which leaves out shapes
-a person drew. The filter also limits which draft Y and X move to. It lasts for
+a person drew. The filter also limits which one Y and X move to. It lasts for
 the session and resets when another project opens.
 
 ## Right Docks
@@ -225,7 +235,7 @@ the session and resets when another project opens.
   objects. Each object row shows its label, which opens a menu to change it,
   its shape and review state, and accept and reject toggles. Y accepts, X
   rejects, and U resets the selected annotation; accepting or rejecting moves
-  to the next draft on the same media.
+  to the next one to review on the same media.
 - Details: the project's name, location, and creation date, the dataset's
   totals, and the selected media's metadata.
 

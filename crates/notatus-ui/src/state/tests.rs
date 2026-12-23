@@ -1,7 +1,7 @@
 use super::*;
 use notatus_core::{
     AnnotationGeometry, AnnotationId, AnnotationRecord, AssetId, AssetStatus, BoundingBox, LabelId,
-    Point, Polygon, ReviewState,
+    Point, Polygon, ReviewPolicy, ReviewState,
 };
 
 #[test]
@@ -634,6 +634,8 @@ fn removing_selected_asset_selects_its_neighbor() {
 #[test]
 fn review_state_changes_undo_and_skip_reviewed_annotations() {
     let mut state = UiState::new_project("demo");
+    // So drawn boxes wait for review.
+    state.set_review_policy(ReviewPolicy::Everything);
     let label = state.add_label("Person");
     let asset = state.add_local_image_asset("/tmp/a.png", 100, 100).unwrap();
     let ids: Vec<_> = (0..3)
@@ -838,6 +840,8 @@ fn draft_box(state: &mut UiState, asset: AssetId, label: LabelId, x: f64) -> Ann
 /// second has nothing; the third has one draft.
 fn review_project() -> (UiState, [AssetId; 3], [AnnotationId; 3]) {
     let mut state = UiState::new_project("demo");
+    // So drawn boxes wait for review.
+    state.set_review_policy(ReviewPolicy::Everything);
     let label = state.add_label("car");
     let assets = [
         state.add_local_image_asset("/tmp/a.png", 100, 100).unwrap(),
@@ -910,6 +914,8 @@ fn the_only_draft_left_has_nowhere_to_go() {
 #[test]
 fn the_review_filter_narrows_the_queue_by_label_and_confidence() {
     let mut state = UiState::new_project("demo");
+    // So drawn boxes wait for review.
+    state.set_review_policy(ReviewPolicy::Everything);
     let car = state.add_label("car");
     let person = state.add_label("person");
     let asset = state.add_local_image_asset("/tmp/a.png", 100, 100).unwrap();
@@ -991,6 +997,8 @@ fn separate_projects_never_share_a_revision() {
 #[test]
 fn the_index_follows_edits_undo_and_the_review_filter() {
     let mut state = UiState::new_project("demo");
+    // So drawn boxes wait for review.
+    state.set_review_policy(ReviewPolicy::Everything);
     let car = state.add_label("car");
     let person = state.add_label("person");
     let first = state
@@ -1012,12 +1020,12 @@ fn the_index_follows_edits_undo_and_the_review_filter() {
     let index = state.index();
     assert_eq!(index.annotation_count(first), 2);
     assert_eq!(index.annotation_count(second), 1);
-    assert_eq!(index.draft_count(first), 2);
+    assert_eq!(index.to_review_count(first), 2);
     assert_eq!(index.label_annotation_count(car), 2);
     assert_eq!(index.label_classification_count(car), 0);
     assert_eq!(index.label_classification_count(person), 1);
     assert_eq!(index.done_media, 1);
-    assert_eq!(index.drafts, 2);
+    assert_eq!(index.to_review, 2);
     assert_eq!(index.review_queue, 2);
     let on_first: Vec<_> = state.annotations_on(first).iter().map(|a| a.id).collect();
     assert_eq!(on_first, [a, b]);
@@ -1038,4 +1046,25 @@ fn the_index_follows_edits_undo_and_the_review_filter() {
     });
     assert_eq!(state.index().review_queue, 1);
     assert_eq!(state.review_queue_len(), 1);
+}
+
+#[test]
+fn drawn_shapes_wait_for_review_only_with_a_second_check() {
+    let mut state = UiState::new_project("demo");
+    let label = state.add_label("car");
+    let asset = state
+        .add_local_image_asset("images/a.jpg", 640, 480)
+        .unwrap();
+    draft_box(&mut state, asset, label, 0.0);
+    assert_eq!(state.review_queue_len(), 0);
+    assert_eq!(state.index().to_review_count(asset), 0);
+
+    state.set_review_policy(ReviewPolicy::Everything);
+    assert_eq!(state.review_queue_len(), 1);
+    assert_eq!(state.index().to_review_count(asset), 1);
+    assert!(state.is_dirty(), "the choice is saved with the project");
+
+    state.undo();
+    assert_eq!(state.review_policy(), ReviewPolicy::ModelSuggestions);
+    assert_eq!(state.review_queue_len(), 0);
 }

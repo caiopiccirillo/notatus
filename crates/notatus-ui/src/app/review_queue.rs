@@ -1,8 +1,9 @@
-//! The review queue: stepping through drafts across all media, and the
-//! filter that narrows it to one label or to unsure model suggestions.
+//! The review queue: stepping through the annotations that wait for review
+//! across all media, and the filter that narrows it to one label or to
+//! unsure model suggestions.
 
 use crate::app::actions::{self, NextDraft, PreviousDraft};
-use crate::app::helpers::{counted_section_title, plural};
+use crate::app::helpers::counted_section_title;
 use crate::app::right_dock::Labels;
 use crate::app::window::NotatusWindow;
 use crate::{Direction, ReviewFilter};
@@ -11,7 +12,7 @@ use gpui::{Context, div};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{Disableable as _, Icon, IconName, Sizable as _};
-use notatus_core::{LabelId, ReviewState};
+use notatus_core::{LabelId, ReviewPolicy, ReviewState};
 
 /// Confidences the filter offers, from 0 to 1.
 const CONFIDENCE_THRESHOLDS: [f32; 4] = [0.9, 0.75, 0.5, 0.25];
@@ -40,7 +41,7 @@ impl NotatusWindow {
             None if self.state.review_queue_len() == 0 => {
                 self.status_message = Some(self.review_queue_summary());
             }
-            None => self.status_message = Some("No other draft to review".to_string()),
+            None => self.status_message = Some("Nothing else to review".to_string()),
         }
         cx.notify();
     }
@@ -51,7 +52,24 @@ impl NotatusWindow {
         cx.notify();
     }
 
-    /// How much the queue has left, noting when the filter hides drafts.
+    /// Switches whether shapes people draw wait for a second person's review.
+    pub(super) fn toggle_second_check(&mut self, cx: &mut Context<Self>) {
+        let (policy, change) = match self.state.review_policy() {
+            ReviewPolicy::ModelSuggestions => (
+                ReviewPolicy::Everything,
+                "Drawn shapes wait for a second check",
+            ),
+            ReviewPolicy::Everything => (
+                ReviewPolicy::ModelSuggestions,
+                "Drawn shapes count right away",
+            ),
+        };
+        self.state.set_review_policy(policy);
+        self.status_message = Some(format!("{change}. {}", self.review_queue_summary()));
+        cx.notify();
+    }
+
+    /// How much the queue has left, noting when the filter hides some.
     pub(super) fn review_queue_summary(&self) -> String {
         let count = self.state.review_queue_len();
         let filtered = if self.state.review_filter().is_active() {
@@ -61,7 +79,7 @@ impl NotatusWindow {
         };
         match count {
             0 => format!("Nothing left to review{filtered}"),
-            _ => format!("{count} draft{} to review{filtered}", plural(count)),
+            _ => format!("{count} to review{filtered}"),
         }
     }
 
@@ -97,14 +115,14 @@ impl NotatusWindow {
                             .child(queue_button(
                                 "review-previous",
                                 IconName::ChevronLeft,
-                                "Previous draft to review",
+                                "Previous to review",
                                 &PreviousDraft,
                                 count == 0,
                             ))
                             .child(queue_button(
                                 "review-next",
                                 IconName::ChevronRight,
-                                "Next draft to review",
+                                "Next to review",
                                 &NextDraft,
                                 count == 0,
                             )),
@@ -125,8 +143,8 @@ impl NotatusWindow {
             )
     }
 
-    /// Reviews the selected annotation, or the first one on this media when
-    /// none is selected. Accepting or rejecting then selects the next draft
+    /// Reviews the selected annotation, or with none selected, the first one
+    /// on this media that waits for review. Accepting or rejecting then selects the next draft
     /// in the review queue on the same media, so a review pass is one key per
     /// shape. It stays on the media when none is left there, so moving on
     /// is a choice: N goes to the next draft on other media.
@@ -134,7 +152,7 @@ impl NotatusWindow {
         let target = self
             .state
             .selected_annotation()
-            .or_else(|| self.state.adjacent_annotation(Direction::Next));
+            .or_else(|| self.state.first_to_review_on(self.state.selected_asset()?));
         let Some(annotation_id) = target else {
             self.status_message = Some("No annotation to review".to_string());
             cx.notify();
@@ -152,7 +170,7 @@ impl NotatusWindow {
             ReviewState::Accepted => "Accepted annotation",
             ReviewState::Rejected => "Rejected annotation",
             ReviewState::Reviewed => "Marked reviewed",
-            ReviewState::Draft => "Reset to draft",
+            ReviewState::Draft => "Reset review",
         };
         let next = (review_state != ReviewState::Draft)
             .then(|| self.state.next_draft_annotation(annotation_id))
@@ -165,7 +183,7 @@ impl NotatusWindow {
             (_, None) => match self.state.review_queue_len() {
                 0 => format!("{done}. {}", self.review_queue_summary()),
                 left => format!(
-                    "{done}. No drafts left on this media; press N for the next one ({left} left)"
+                    "{done}. Nothing left to review on this media; press N for the next one ({left} left)"
                 ),
             },
         });
