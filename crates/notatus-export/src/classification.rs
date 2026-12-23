@@ -1,8 +1,8 @@
+use crate::output::write_files;
 use crate::{AnnotationFilter, ExportError};
 use notatus_core::{ClassificationId, Dataset};
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct ClassificationExportRow {
@@ -63,6 +63,9 @@ pub fn export_classifications(
     Ok(rows)
 }
 
+const JSON_FILE: &str = "classifications.json";
+const CSV_FILE: &str = "classifications.csv";
+
 #[tracing::instrument(level = "info", skip_all, fields(output_dir = %output_dir.as_ref().display()))]
 pub fn write_classification_export(
     dataset: &Dataset,
@@ -70,18 +73,13 @@ pub fn write_classification_export(
     output_dir: impl AsRef<Path>,
 ) -> Result<ClassificationExportSummary, ExportError> {
     let output_dir = output_dir.as_ref();
-    create_dir_all(output_dir)?;
-
     let rows = export_classifications(dataset, filter)?;
-    let json_path = output_dir.join("classifications.json");
     let json = serde_json::to_string_pretty(&rows).map_err(|source| ExportError::Json {
-        path: json_path.clone(),
+        path: output_dir.join(JSON_FILE),
         source,
     })?;
-    write_file(&json_path, &json)?;
-
-    let csv_path = output_dir.join("classifications.csv");
-    write_file(&csv_path, &classification_csv(&rows))?;
+    let csv = classification_csv(&rows);
+    write_files(output_dir, &[(JSON_FILE, &json), (CSV_FILE, &csv)])?;
 
     let summary = ClassificationExportSummary {
         classification_count: rows.len(),
@@ -127,18 +125,4 @@ fn csv_line(fields: &[String]) -> String {
         })
         .collect::<Vec<_>>()
         .join(",")
-}
-
-fn create_dir_all(path: &Path) -> Result<(), ExportError> {
-    fs::create_dir_all(path).map_err(|source| ExportError::Io {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
-fn write_file(path: &Path, contents: &str) -> Result<(), ExportError> {
-    fs::write(path, contents).map_err(|source| ExportError::Io {
-        path: PathBuf::from(path),
-        source,
-    })
 }

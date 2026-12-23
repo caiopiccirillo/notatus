@@ -581,3 +581,48 @@ fn yolo_export_refuses_to_delete_images_added_to_it() {
     assert!(yolo_dir.join("labels/train/a.txt").is_file());
     assert_eq!(std::fs::read_dir(output.path()).unwrap().count(), 1);
 }
+
+#[test]
+fn coco_export_replaces_only_its_own_file() {
+    let output = tempfile::tempdir().unwrap();
+    let path = output.path().join("annotations.json");
+    let export = || {
+        coco::write_detection_export(
+            &sample_dataset(),
+            &AnnotationFilter::default(),
+            output.path(),
+        )
+    };
+    std::fs::write(&path, "from elsewhere").unwrap();
+
+    let error = export().unwrap_err();
+    assert!(matches!(error, ExportError::OutputExists { .. }), "{error}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "from elsewhere");
+
+    std::fs::remove_file(&path).unwrap();
+    export().unwrap();
+    export().unwrap();
+}
+
+#[test]
+fn classification_export_replaces_only_its_own_files() {
+    let output = tempfile::tempdir().unwrap();
+    let path = output.path().join("classifications.csv");
+    let export = || {
+        classification::write_classification_export(
+            &classification_dataset(),
+            &AnnotationFilter::all_non_rejected(),
+            output.path(),
+        )
+    };
+    std::fs::write(&path, "from elsewhere").unwrap();
+
+    let error = export().unwrap_err();
+    assert!(matches!(error, ExportError::OutputExists { .. }), "{error}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "from elsewhere");
+    assert!(!output.path().join("classifications.json").exists());
+
+    std::fs::remove_file(&path).unwrap();
+    export().unwrap();
+    export().unwrap();
+}

@@ -160,8 +160,12 @@ The filesystem writer creates:
 
 ```text
 coco/
+  .notatus-export        lists the files the next export may replace
   annotations.json
 ```
+
+An `annotations.json` the marker does not list is never overwritten; the export
+is refused with `ExportError::OutputExists`.
 
 ## Classification Export
 
@@ -171,9 +175,12 @@ image label with its media path, label name, review state, and confidence.
 
 ```text
 classification/
+  .notatus-export        lists the files the next export may replace
   classifications.json
   classifications.csv
 ```
+
+As with COCO, files the marker does not list are never overwritten.
 
 ## Export From the App
 

@@ -129,6 +129,24 @@ pub(crate) fn ensure_own_folder(folder: &Path, entries: &[&str]) -> Result<(), E
     ensure_replaceable(folder, entries)
 }
 
+/// Writes `files`, given as names and contents, straight into `folder`. Each
+/// is complete or untouched, and none that Notatus did not write is replaced.
+pub(crate) fn write_files(folder: &Path, files: &[(&str, &str)]) -> Result<(), ExportError> {
+    let names: Vec<_> = files.iter().map(|(name, _)| *name).collect();
+    ensure_replaceable(folder, &names)?;
+    create_dir_all(folder)?;
+    // Before the files, so that one written by an export that then fails is
+    // still known to be ours.
+    write_marker(folder, &names.iter().map(ToString::to_string).collect())?;
+    for (name, contents) in files {
+        let path = folder.join(name);
+        let staged = hidden_sibling(&path, "tmp");
+        write_file(&staged, contents)?;
+        fs::rename(&staged, &path).map_err(|source| ExportError::Io { path, source })?;
+    }
+    Ok(())
+}
+
 /// A hidden folder next to the export target, deleted unless swapped in.
 pub(crate) struct StagingDir {
     pub(crate) path: PathBuf,
