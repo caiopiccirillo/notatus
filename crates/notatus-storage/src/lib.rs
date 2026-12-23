@@ -19,8 +19,10 @@ use thiserror::Error;
 
 mod media_paths;
 mod recovery;
+mod stamp;
 
 pub use recovery::{LoadIssue, LoadReport, RECOVERY_DIR};
+pub use stamp::ProjectStamp;
 
 pub const MANIFEST_FILE: &str = "notatus.project.json";
 pub const LABELS_FILE: &str = "labels.json";
@@ -83,8 +85,9 @@ impl LocalProjectStore {
     pub fn load_dataset_with_report(&self) -> Result<(Dataset, LoadReport), StorageError> {
         tracing::info!(root = %self.root.display(), "loading dataset with repair");
 
+        let stamp = ProjectStamp::of_folder(&self.root)?;
         let manifest: ProjectManifest = read_json(&self.manifest_path())?;
-        let labels: Vec<Label> = read_json_or_default(&self.labels_path())?;
+        let labels: Vec<Label> = read_json(&self.labels_path())?;
         let mut issues = Vec::new();
         let mut assets: Vec<AssetRecord> =
             read_jsonl_lenient(&self.assets_path(), ASSETS_FILE, &mut issues)?;
@@ -127,8 +130,99 @@ impl LocalProjectStore {
             LoadReport {
                 issues,
                 recovery_dir,
+                stamp,
             },
         ))
+    }
+
+    /// Saves over whatever the folder holds, and returns the stamp the next
+    /// [`Self::save_if_unchanged`] needs.
+    pub fn save_over(&self, dataset: &Dataset) -> Result<ProjectStamp, StorageError> {
+        self.write_files(dataset, None)
+    }
+
+    /// Saves only when the project files are still the ones `since` was taken
+    /// from, and otherwise fails with [`StorageError::ChangedOnDisk`] and
+    /// leaves them alone.
+    pub fn save_if_unchanged(
+        &self,
+        dataset: &Dataset,
+        since: &ProjectStamp,
+    ) -> Result<ProjectStamp, StorageError> {
+        self.write_files(dataset, Some(since))
+    }
+
+    /// Copies the project files, as they are on disk, into a new folder under
+    /// [`RECOVERY_DIR`] and returns that folder.
+    pub fn back_up_files(&self) -> Result<PathBuf, StorageError> {
+        recovery::back_up_project_files(&self.root)
+    }
+
+    /// Saves `dataset` into a new folder under [`RECOVERY_DIR`], leaving the
+    /// project files alone, and returns that folder. It opens like any
+    /// project.
+    pub fn back_up_dataset(&self, dataset: &Dataset) -> Result<PathBuf, StorageError> {
+        let dir = recovery::new_backup_dir(&self.root)?;
+        Self::new(&dir).save_over(dataset)?;
+        Ok(dir)
+    }
+
+    /// The project files that changed since `since` was taken.
+    pub fn changed_files(&self, since: &ProjectStamp) -> Result<Vec<&'static str>, StorageError> {
+        since.changed_files(&self.root)
+    }
+
+    /// Writes every project file to a synced temporary sibling first, and
+    /// renames them over the originals only once all of them are written.
+    /// A failure before the renames leaves the previous save untouched, and
+    /// so does finding that the files are no longer the ones in `since`.
+    #[tracing::instrument(level = "debug", skip_all, fields(
+        root = %self.root.display(),
+        labels = dataset.labels.len(),
+        assets = dataset.assets.len(),
+        annotations = dataset.annotations.len(),
+        classifications = dataset.classifications.len(),
+    ))]
+    fn write_files(
+        &self,
+        dataset: &Dataset,
+        since: Option<&ProjectStamp>,
+    ) -> Result<ProjectStamp, StorageError> {
+        tracing::info!(root = %self.root.display(), "saving dataset to disk");
+
+        dataset.validate()?;
+        fs::create_dir_all(&self.root).map_err(|source| StorageError::Io {
+            path: self.root.clone(),
+            source,
+        })?;
+
+        let mut staged = StagedFiles::default();
+        staged.stage(&self.classifications_path(), |writer| {
+            write_jsonl(writer, &dataset.classifications)
+        })?;
+        staged.stage(&self.annotations_path(), |writer| {
+            write_jsonl(writer, &dataset.annotations)
+        })?;
+        let assets = media_paths::for_disk(&dataset.assets, &self.root);
+        staged.stage(&self.assets_path(), |writer| write_jsonl(writer, &assets))?;
+        staged.stage(&self.labels_path(), |writer| {
+            write_json_pretty(writer, &dataset.labels)
+        })?;
+        staged.stage(&self.manifest_path(), |writer| {
+            write_json_pretty(writer, &dataset.manifest)
+        })?;
+        let stamp = staged.stamp()?;
+        // As late as possible, so little can change after looking.
+        if let Some(since) = since {
+            let files = since.changed_files(&self.root)?;
+            if !files.is_empty() {
+                return Err(StorageError::ChangedOnDisk { files });
+            }
+        }
+        staged.commit(&self.root)?;
+
+        tracing::info!("dataset saved successfully");
+        Ok(stamp)
     }
 
     fn manifest_path(&self) -> PathBuf {
@@ -158,12 +252,11 @@ impl ProjectStore for LocalProjectStore {
         tracing::info!(root = %self.root.display(), "loading dataset from disk");
 
         let manifest: ProjectManifest = read_json(&self.manifest_path())?;
-        let labels: Vec<Label> = read_json_or_default(&self.labels_path())?;
-        let mut assets: Vec<AssetRecord> = read_jsonl_or_default(&self.assets_path())?;
+        let labels: Vec<Label> = read_json(&self.labels_path())?;
+        let mut assets: Vec<AssetRecord> = read_jsonl(&self.assets_path())?;
         media_paths::from_disk(&mut assets, &self.root);
-        let annotations: Vec<AnnotationRecord> = read_jsonl_or_default(&self.annotations_path())?;
-        let classifications: Vec<ClassificationRecord> =
-            read_jsonl_or_default(&self.classifications_path())?;
+        let annotations: Vec<AnnotationRecord> = read_jsonl(&self.annotations_path())?;
+        let classifications: Vec<ClassificationRecord> = read_jsonl(&self.classifications_path())?;
 
         let dataset = Dataset {
             manifest,
@@ -184,44 +277,8 @@ impl ProjectStore for LocalProjectStore {
         Ok(dataset)
     }
 
-    /// Writes every project file to a synced temporary sibling first, and
-    /// renames them over the originals only once all of them are written.
-    /// A failure before the renames leaves the previous save untouched.
-    #[tracing::instrument(level = "debug", skip_all, fields(
-        root = %self.root.display(),
-        labels = dataset.labels.len(),
-        assets = dataset.assets.len(),
-        annotations = dataset.annotations.len(),
-        classifications = dataset.classifications.len(),
-    ))]
     fn save_dataset(&self, dataset: &Dataset) -> Result<(), StorageError> {
-        tracing::info!(root = %self.root.display(), "saving dataset to disk");
-
-        dataset.validate()?;
-        fs::create_dir_all(&self.root).map_err(|source| StorageError::Io {
-            path: self.root.clone(),
-            source,
-        })?;
-
-        let mut staged = StagedFiles::default();
-        staged.stage(&self.classifications_path(), |writer| {
-            write_jsonl(writer, &dataset.classifications)
-        })?;
-        staged.stage(&self.annotations_path(), |writer| {
-            write_jsonl(writer, &dataset.annotations)
-        })?;
-        let assets = media_paths::for_disk(&dataset.assets, &self.root);
-        staged.stage(&self.assets_path(), |writer| write_jsonl(writer, &assets))?;
-        staged.stage(&self.labels_path(), |writer| {
-            write_json_pretty(writer, &dataset.labels)
-        })?;
-        staged.stage(&self.manifest_path(), |writer| {
-            write_json_pretty(writer, &dataset.manifest)
-        })?;
-        staged.commit(&self.root)?;
-
-        tracing::info!("dataset saved successfully");
-        Ok(())
+        self.save_over(dataset).map(|_| ())
     }
 }
 
@@ -249,6 +306,17 @@ impl StagedFiles {
         }
         self.files.push((temp, path.to_path_buf()));
         Ok(())
+    }
+
+    /// What the project files will look like once committed.
+    fn stamp(&self) -> Result<ProjectStamp, StorageError> {
+        let mut stamp = ProjectStamp::default();
+        for (temp, target) in &self.files {
+            if let Some(name) = target.file_name().and_then(|name| name.to_str()) {
+                stamp.record(name, temp)?;
+            }
+        }
+        Ok(stamp)
     }
 
     /// Renames every staged file over its target, then syncs the folder so
@@ -362,10 +430,7 @@ where
 {
     tracing::debug!(path = %path.display(), "reading JSON file");
 
-    let file = File::open(path).map_err(|source| StorageError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let file = open_project_file(path)?;
 
     serde_json::from_reader(BufReader::new(file)).map_err(|source| StorageError::Json {
         path: path.to_path_buf(),
@@ -374,21 +439,22 @@ where
     })
 }
 
-#[tracing::instrument(level = "debug", skip_all, fields(path = %path.display()))]
-fn read_json_or_default<T>(path: &Path) -> Result<T, StorageError>
-where
-    T: serde::de::DeserializeOwned + Default,
-{
-    if !path.exists() {
-        tracing::debug!(path = %path.display(), "file does not exist, returning default");
-        return Ok(T::default());
-    }
-
-    read_json(path)
+/// Opens a project file. Saves always write every file, so one that is not
+/// there was lost or never fetched, and must not read as empty.
+fn open_project_file(path: &Path) -> Result<File, StorageError> {
+    File::open(path).map_err(|source| match source.kind() {
+        std::io::ErrorKind::NotFound => StorageError::MissingFile {
+            path: path.to_path_buf(),
+        },
+        _ => StorageError::Io {
+            path: path.to_path_buf(),
+            source,
+        },
+    })
 }
 
 #[tracing::instrument(level = "debug", skip_all, fields(path = %path.display()))]
-fn read_jsonl_or_default<T>(path: &Path) -> Result<Vec<T>, StorageError>
+fn read_jsonl<T>(path: &Path) -> Result<Vec<T>, StorageError>
 where
     T: serde::de::DeserializeOwned,
 {
@@ -433,21 +499,20 @@ where
 }
 
 /// Calls `visit` with the 1-based number and text of every non-blank line.
-/// A missing file has no lines.
+/// Projects from before image classifications have no file for them, which
+/// reads as no lines.
 fn for_each_jsonl_line(
     path: &Path,
     mut visit: impl FnMut(usize, &str) -> Result<(), StorageError>,
 ) -> Result<(), StorageError> {
-    if !path.exists() {
+    // A link that leads nowhere is there, and so counts as missing data.
+    if path.ends_with(CLASSIFICATIONS_FILE) && fs::symlink_metadata(path).is_err() {
         tracing::debug!(path = %path.display(), "file does not exist, returning empty");
         return Ok(());
     }
 
     tracing::debug!(path = %path.display(), "reading JSONL file");
-    let file = File::open(path).map_err(|source| StorageError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let file = open_project_file(path)?;
 
     for (line_index, line) in BufReader::new(file).lines().enumerate() {
         let line = line.map_err(|source| StorageError::Io {
@@ -495,6 +560,15 @@ pub enum StorageError {
         #[source]
         source: serde_json::Error,
     },
+    /// Opening without it would show a project with nothing in it, which the
+    /// next save would then write.
+    #[error(
+        "{path} is missing. If it is kept with DVC or similar, fetch it first; \
+         otherwise restore it from a backup"
+    )]
+    MissingFile { path: PathBuf },
+    #[error("{} changed on disk since the project was read", files.join(", "))]
+    ChangedOnDisk { files: Vec<&'static str> },
     #[error(transparent)]
     Validation(#[from] notatus_core::ValidationError),
 }
@@ -671,5 +745,136 @@ mod tests {
             store.load_dataset(),
             Err(StorageError::Json { line: Some(2), .. })
         ));
+    }
+
+    #[test]
+    fn a_missing_project_file_is_an_error_rather_than_an_empty_project() {
+        for name in [LABELS_FILE, ASSETS_FILE, ANNOTATIONS_FILE] {
+            let temp = tempfile::tempdir().unwrap();
+            let store = LocalProjectStore::new(temp.path());
+            store.save_dataset(&sample_dataset(&store)).unwrap();
+            fs::remove_file(temp.path().join(name)).unwrap();
+
+            let strict = store.load_dataset().unwrap_err();
+            let lenient = store.load_dataset_with_report().unwrap_err();
+
+            for error in [strict, lenient] {
+                assert!(matches!(error, StorageError::MissingFile { .. }), "{error}");
+                assert!(error.to_string().contains(name), "{error}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_project_from_before_classifications_still_opens() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = LocalProjectStore::new(temp.path());
+        let dataset = sample_dataset(&store);
+        store.save_dataset(&dataset).unwrap();
+        fs::remove_file(temp.path().join(CLASSIFICATIONS_FILE)).unwrap();
+
+        let (loaded, report) = store.load_dataset_with_report().unwrap();
+
+        assert_eq!(loaded, dataset);
+        assert!(report.is_clean());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_nowhere_is_a_missing_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = LocalProjectStore::new(temp.path());
+        store.save_dataset(&sample_dataset(&store)).unwrap();
+        // How DVC leaves a file whose data was never pulled.
+        for name in [ANNOTATIONS_FILE, CLASSIFICATIONS_FILE] {
+            let path = temp.path().join(name);
+            let original = fs::read(&path).unwrap();
+            fs::remove_file(&path).unwrap();
+            std::os::unix::fs::symlink(temp.path().join("gone"), &path).unwrap();
+
+            let error = store.load_dataset_with_report().unwrap_err();
+            assert!(matches!(error, StorageError::MissingFile { .. }), "{error}");
+
+            fs::remove_file(&path).unwrap();
+            fs::write(&path, original).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_save_refuses_to_replace_files_changed_since_they_were_read() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = LocalProjectStore::new(temp.path());
+        store.save_dataset(&sample_dataset(&store)).unwrap();
+        let (mut ours, report) = store.load_dataset_with_report().unwrap();
+
+        // Someone else's work arrives, as with `git pull`.
+        let mut theirs = ours.clone();
+        theirs.add_label("theirs");
+        store.save_dataset(&theirs).unwrap();
+        ours.add_label("ours");
+        let error = store.save_if_unchanged(&ours, &report.stamp).unwrap_err();
+
+        assert!(
+            matches!(&error, StorageError::ChangedOnDisk { files } if files == &[LABELS_FILE]),
+            "{error}"
+        );
+        assert_eq!(store.load_dataset().unwrap(), theirs);
+        assert_eq!(file_names(temp.path()).len(), PROJECT_FILES.len());
+    }
+
+    #[test]
+    fn each_save_is_the_base_of_the_next() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = LocalProjectStore::new(temp.path());
+        let mut dataset = sample_dataset(&store);
+        let mut stamp = store.save_over(&dataset).unwrap();
+
+        for name in ["one", "two", "three"] {
+            dataset.add_label(name);
+            stamp = store.save_if_unchanged(&dataset, &stamp).unwrap();
+        }
+
+        assert_eq!(store.load_dataset().unwrap(), dataset);
+        assert!(store.changed_files(&stamp).unwrap().is_empty());
+    }
+
+    #[test]
+    fn rewriting_the_same_contents_is_not_a_change() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = LocalProjectStore::new(temp.path());
+        let stamp = store.save_over(&sample_dataset(&store)).unwrap();
+
+        // Switching a Git branch and back rewrites files with new times.
+        let path = temp.path().join(ANNOTATIONS_FILE);
+        let contents = fs::read(&path).unwrap();
+        fs::write(&path, contents).unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+
+        assert!(store.changed_files(&stamp).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_edit_that_keeps_the_size_or_removes_a_file_is_a_change() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = LocalProjectStore::new(temp.path());
+        let stamp = store.save_over(&sample_dataset(&store)).unwrap();
+
+        let labels = temp.path().join(LABELS_FILE);
+        let edited = fs::read_to_string(&labels)
+            .unwrap()
+            .replace("vehicle", "bicycle");
+        fs::write(&labels, edited).unwrap();
+        fs::remove_file(temp.path().join(ANNOTATIONS_FILE)).unwrap();
+
+        assert_eq!(
+            store.changed_files(&stamp).unwrap(),
+            [ANNOTATIONS_FILE, LABELS_FILE]
+        );
     }
 }

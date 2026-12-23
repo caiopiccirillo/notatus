@@ -114,8 +114,13 @@ impl NotatusWindow {
             label_picker_subscription,
             opacity_subscription,
             media_list_subscription,
-            // Switching windows with Space down hides its release.
-            cx.observe_window_activation(window, |this, _, cx| this.release_space(cx)),
+            cx.observe_window_activation(window, |this, window, cx| {
+                // Switching windows with Space down hides its release.
+                this.release_space(cx);
+                if window.is_window_active() {
+                    this.check_for_disk_changes(cx);
+                }
+            }),
             // Every state change notifies, so this sees each edit.
             cx.observe_self(|this, cx| this.schedule_autosave(cx)),
             cx.subscribe_in(

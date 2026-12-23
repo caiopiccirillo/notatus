@@ -12,6 +12,7 @@ mod assets;
 mod autosave;
 mod canvas;
 mod catalog;
+mod disk_changes;
 mod dock;
 mod edit_commands;
 mod export_commands;

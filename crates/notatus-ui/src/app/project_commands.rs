@@ -3,11 +3,11 @@ use crate::app::leaving::Leave;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::{LeftDock, NotatusWindow, RightDock};
 use crate::{AnnotationTool, UiState};
-use gpui::{App, PathPromptOptions, SharedString, Window};
+use gpui::{App, Context, PathPromptOptions, SharedString, Window};
 use gpui_component::WindowExt as _;
 use gpui_component::notification::Notification;
-use notatus_core::Dataset;
-use notatus_storage::{LocalProjectStore, MANIFEST_FILE, ProjectStore as _};
+use notatus_core::{AssetId, Dataset};
+use notatus_storage::{LocalProjectStore, MANIFEST_FILE, ProjectStamp};
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -101,10 +101,9 @@ pub(super) fn prompt_for_new_project(
                 apply_project_load_result(
                     view,
                     result,
-                    Some(path),
-                    "Created project",
+                    path,
+                    "Created project".to_string(),
                     "Couldn't create the project",
-                    None,
                     window,
                 );
             }
@@ -220,25 +219,91 @@ async fn open_project_at(
     let load_path = folder.clone();
     let result = window
         .background_executor()
-        .spawn(async move { LocalProjectStore::new(&load_path).load_dataset_with_report() })
-        .await
-        .map_err(|error| error.to_string());
-    let notice = result
-        .as_ref()
-        .ok()
-        .and_then(|(_, report)| load_report_notice(report));
+        .spawn(async move { load_project(&load_path) })
+        .await;
     apply_project_load_result(
         view,
-        result.map(|(dataset, _)| dataset),
-        Some(folder),
-        "Opened project",
+        result,
+        folder,
+        "Opened project".to_string(),
         "Couldn't open the project",
-        notice,
         window,
     );
 }
 
-fn initialize_project_at(path: &Path) -> Result<Dataset, String> {
+/// Loads the open project again from its folder, after someone else changed
+/// the files. Changes not saved yet are copied to the recovery folder first.
+pub(super) fn reload_project(
+    view: gpui::WeakEntity<NotatusWindow>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Ok(Some((folder, mine, asset))) = view.read_with(cx, |notatus, _| {
+        let folder = notatus.project_location.path()?.to_path_buf();
+        let mine = notatus
+            .state
+            .is_dirty()
+            .then(|| notatus.state.dataset().clone());
+        Some((folder, mine, notatus.state.selected_asset()))
+    }) else {
+        return;
+    };
+    let path = folder.clone();
+    let load = cx.background_executor().spawn(async move {
+        let backup = mine
+            .map(|dataset| LocalProjectStore::new(&path).back_up_dataset(&dataset))
+            .transpose()
+            .map_err(|error| error.to_string())?;
+        Ok::<_, String>((load_project(&path)?, backup))
+    });
+    window
+        .spawn(cx, async move |window| {
+            let (result, message) = match load.await {
+                Ok((project, Some(backup))) => (
+                    Ok(project),
+                    format!(
+                        "Loaded the project from disk; your version is in {}",
+                        backup.display()
+                    ),
+                ),
+                Ok((project, None)) => (Ok(project), "Loaded the project from disk".to_string()),
+                Err(error) => (Err(error), String::new()),
+            };
+            apply_project_load_result(
+                view.clone(),
+                result,
+                folder,
+                message,
+                "Couldn't load the project",
+                window,
+            );
+            let _ = view.update(window, |notatus, cx| {
+                notatus.return_to_media(asset, cx);
+            });
+        })
+        .detach();
+}
+
+/// A project read from disk.
+struct LoadedProject {
+    dataset: Dataset,
+    stamp: ProjectStamp,
+    /// What to tell the person when some of it could not be used.
+    notice: Option<String>,
+}
+
+fn load_project(folder: &Path) -> Result<LoadedProject, String> {
+    let (dataset, report) = LocalProjectStore::new(folder)
+        .load_dataset_with_report()
+        .map_err(|error| error.to_string())?;
+    Ok(LoadedProject {
+        dataset,
+        notice: load_report_notice(&report),
+        stamp: report.stamp,
+    })
+}
+
+fn initialize_project_at(path: &Path) -> Result<LoadedProject, String> {
     if path.join(MANIFEST_FILE).exists() {
         return Err(format!(
             "{} already contains a Notatus project; use Open project",
@@ -251,9 +316,15 @@ fn initialize_project_at(path: &Path) -> Result<Dataset, String> {
         .and_then(|name| name.to_str())
         .filter(|name| !name.trim().is_empty())
         .unwrap_or("Untitled project");
-    LocalProjectStore::new(path)
-        .initialize(name)
-        .map_err(|error| error.to_string())
+    let dataset = Dataset::new(name);
+    let stamp = LocalProjectStore::new(path)
+        .save_over(&dataset)
+        .map_err(|error| error.to_string())?;
+    Ok(LoadedProject {
+        dataset,
+        stamp,
+        notice: None,
+    })
 }
 
 async fn save_current_project_to_path(
@@ -280,16 +351,18 @@ async fn save_current_project_to_path(
     let save_path = path.clone();
     let result = window
         .background_executor()
-        .spawn(async move { LocalProjectStore::new(&save_path).save_dataset(&dataset) })
+        .spawn(async move { LocalProjectStore::new(&save_path).save_over(&dataset) })
         .await
         .map_err(|error| error.to_string());
 
     let _ = view.update_in(window, |notatus, window, cx| {
         match result {
-            Ok(()) => {
+            Ok(stamp) => {
                 // A save still running for the old folder must not mark
                 // anything saved in the new one.
+                notatus.settle_disk_changes(cx);
                 notatus.autosave.reset();
+                notatus.autosave.stamp = Some(stamp);
                 notatus.state.mark_revision_saved(revision);
                 notatus.remember_project(&path);
                 notatus.project_location = ProjectLocation::local(path);
@@ -306,34 +379,35 @@ async fn save_current_project_to_path(
 
 fn apply_project_load_result(
     view: gpui::WeakEntity<NotatusWindow>,
-    result: Result<Dataset, String>,
-    location: Option<PathBuf>,
-    success_message: &'static str,
+    result: Result<LoadedProject, String>,
+    folder: PathBuf,
+    success_message: String,
     failure_title: &'static str,
-    notice: Option<String>,
     window: &mut gpui::AsyncWindowContext,
 ) {
     let _ = view.update_in(window, |notatus, window, cx| {
-        match result
-            .and_then(|dataset| UiState::from_dataset(dataset).map_err(|error| error.to_string()))
-        {
-            Ok(mut state) => {
+        let result = result.and_then(|loaded| {
+            let state = UiState::from_dataset(loaded.dataset).map_err(|error| error.to_string())?;
+            Ok((state, loaded.stamp, loaded.notice))
+        });
+        match result {
+            Ok((mut state, stamp, notice)) => {
                 state.set_tool(AnnotationTool::DrawBox);
                 notatus.state = state;
+                notatus.settle_disk_changes(cx);
                 notatus.autosave.reset();
-                if let Some(folder) = &location {
-                    notatus.remember_project(folder);
-                }
-                notatus.project_location = location
-                    .map(ProjectLocation::local)
-                    .unwrap_or(ProjectLocation::Unsaved);
+                notatus.autosave.stamp = Some(stamp);
+                notatus.remember_project(&folder);
+                notatus.project_location = ProjectLocation::local(folder);
                 notatus.left_dock = LeftDock::Media;
                 notatus.right_dock = RightDock::Annotations;
                 notatus.tools.fit_canvas_to_view();
                 notatus.canvas_image_layout.borrow_mut().take();
-                notatus.status_message = Some(success_message.to_string());
+                notatus.status_message = Some(match &notice {
+                    Some(notice) => format!("{success_message}; {notice}"),
+                    None => success_message,
+                });
                 if let Some(notice) = notice {
-                    notatus.status_message = Some(format!("{success_message}; {notice}"));
                     window.push_notification(
                         Notification::warning(notice)
                             .title("Some records were set aside")
@@ -349,6 +423,15 @@ fn apply_project_load_result(
 }
 
 impl NotatusWindow {
+    /// Shows `asset` again after a reload, if the project still has it.
+    fn return_to_media(&mut self, asset: Option<AssetId>, cx: &mut Context<Self>) {
+        if let Some(asset) = asset.filter(|id| self.state.dataset().asset_by_id(*id).is_some()) {
+            let message = self.status_message.take();
+            self.go_to_media(asset, cx);
+            self.status_message = message;
+        }
+    }
+
     fn remember_project(&mut self, folder: &Path) {
         self.preferences
             .update(|preferences| preferences.add_recent_project(folder));
@@ -466,6 +549,7 @@ mod tests {
         let report = notatus_storage::LoadReport {
             issues: (1..=5).map(|n| issue(&format!("problem {n}"))).collect(),
             recovery_dir: Some(PathBuf::from("/p/.notatus-recovery/x")),
+            ..Default::default()
         };
         let notice = load_report_notice(&report).unwrap();
 
