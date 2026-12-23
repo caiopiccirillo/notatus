@@ -173,3 +173,44 @@ fn ask_to_close_during_export(
         .unwrap();
     assert!(asked);
 }
+
+/// Opens the export dialog the way its shortcut does.
+fn open_export_dialog(
+    window: WindowHandle<Root>,
+    view: &Entity<NotatusWindow>,
+    cx: &mut TestAppContext,
+) {
+    view.update(cx, |notatus, _| seed_finished_media(notatus));
+    press_keys(window.into(), "secondary-e", cx);
+    let asked = cx
+        .update_window(window.into(), |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(asked);
+}
+
+#[gpui::test]
+fn enter_in_the_export_dialog_chooses_the_folder(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    open_export_dialog(window, &view, cx);
+    let options = view.read_with(cx, |notatus, _| notatus.export);
+
+    press_keys(window.into(), "enter", cx);
+
+    assert!(cx.did_prompt_for_paths());
+    // Enter went to the export, not to a format checkbox.
+    view.read_with(cx, |notatus, _| assert_eq!(notatus.export, options));
+}
+
+#[gpui::test]
+fn escape_closes_the_export_dialog_without_exporting(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    open_export_dialog(window, &view, cx);
+
+    press_keys(window.into(), "escape", cx);
+
+    let asked = cx
+        .update_window(window.into(), |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(!asked);
+    assert!(!cx.did_prompt_for_paths());
+}

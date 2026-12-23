@@ -13,8 +13,9 @@ use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{App, IntoElement, SharedString, Window, div, px};
 use gpui_component::WindowExt as _;
+use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::checkbox::Checkbox;
-use gpui_component::dialog::DialogButtonProps;
+use gpui_component::dialog::{DialogAction, DialogClose, DialogFooter};
 use gpui_component::switch::Switch;
 use notatus_export::{AnnotationFilter, ExportCounts};
 
@@ -23,6 +24,10 @@ pub(in crate::app) fn open_export_dialog(
     window: &mut Window,
     cx: &mut App,
 ) {
+    // Enter presses the focused button, and the dialog would focus the first
+    // format checkbox, which ignores it; focus starts on exporting instead.
+    let export_focus = cx.focus_handle();
+    let export_button_focus = export_focus.clone();
     window.open_alert_dialog(cx, move |dialog, _, cx| {
         let export_view = view.clone();
         let content = view
@@ -32,22 +37,35 @@ pub(in crate::app) fn open_export_dialog(
                     .into_any_element()
             })
             .unwrap_or_else(|| div().into_any_element());
+        // Both fill their parent, so each needs one that fits it.
+        let footer = DialogFooter::new()
+            .child(
+                div()
+                    .flex_none()
+                    .child(DialogClose::new().trigger(|button| button.label("Cancel"))),
+            )
+            .child(
+                div().flex_none().child(
+                    DialogAction::new().child(
+                        Button::new("export-choose-folder")
+                            .primary()
+                            .label("Choose folder and export")
+                            .track_focus(&export_button_focus),
+                    ),
+                ),
+            );
         dialog
-            .confirm()
             .width(px(440.0))
             .title("Export annotations")
             .child(content)
-            .button_props(
-                DialogButtonProps::default()
-                    .ok_text("Choose folder and export")
-                    .cancel_text("Cancel"),
-            )
+            .footer(footer)
             .on_ok(move |_, window, cx| {
                 window.close_dialog(cx);
                 export_annotations(export_view.clone(), window, cx);
                 false
             })
     });
+    export_focus.focus(window, cx);
 }
 
 /// What the dialog shows, read from the window.
