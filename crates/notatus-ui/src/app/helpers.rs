@@ -1,6 +1,7 @@
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{App, FontWeight, IntoElement, Window, div, px, rgb};
+use gpui_component::description_list::DescriptionList;
 use gpui_component::{ActiveTheme as _, Sizable as _};
 use notatus_core::{
     AnnotationGeometry, AnnotationRecord, AnnotationSource, AssetKind, AssetRecord, Dataset,
@@ -79,6 +80,37 @@ pub(super) fn empty_panel(message: &'static str) -> impl IntoElement {
             .text_color(theme.muted_foreground)
             .child(message)
     })
+}
+
+/// A list of facts, one per row: quiet names in a fixed column, then values.
+pub(super) struct FactList(DescriptionList);
+
+pub(super) fn fact_list(name_width: f32) -> FactList {
+    FactList(
+        DescriptionList::new()
+            .columns(1)
+            .bordered(false)
+            .label_width(px(name_width))
+            .small(),
+    )
+}
+
+impl FactList {
+    pub(super) fn fact(self, name: &'static str, value: impl Into<String>) -> Self {
+        // The theme draws names as strongly as values, which leaves nothing
+        // to lead the eye to the values.
+        let name = themed(move |theme| div().text_color(theme.muted_foreground).child(name));
+        Self(self.0.item(name.into_any_element(), value.into(), 1))
+    }
+}
+
+impl IntoElement for FactList {
+    type Element = gpui::Div;
+
+    fn into_element(self) -> Self::Element {
+        // The list sizes only the names, so size the values to match.
+        div().text_sm().child(self.0)
+    }
 }
 
 pub(super) fn sidebar_count(value: impl Into<String>) -> impl IntoElement {

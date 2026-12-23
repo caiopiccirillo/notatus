@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Rust `1.96.0` or newer
+- Rust `1.100.0` or newer
 - Rust edition `2024`
 - On Linux, the X11 keyboard development packages, which the desktop app
   links against:

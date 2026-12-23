@@ -2,12 +2,11 @@
 
 use crate::app::helpers::{
     annotation_count_label, asset_dimensions_label, asset_display_name, asset_kind_label,
-    dataset_split_label, label_count_label, media_count_label, section_title,
+    dataset_split_label, fact_list, label_count_label, media_count_label, section_title,
 };
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
-use gpui::{App, IntoElement, div, px};
-use gpui_component::description_list::DescriptionList;
+use gpui::{App, IntoElement, div};
 use gpui_component::input::Input;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::{ActiveTheme as _, Sizable as _};
@@ -18,27 +17,24 @@ impl NotatusWindow {
         let index = self.state.index();
         let (done, draft_count) = (index.done_media, index.drafts);
 
-        let project = details_list()
-            .item("Location", self.project_location.display_name(), 1)
-            .item(
+        let project = fact_list(96.0)
+            .fact("Location", self.project_location.display_name())
+            .fact(
                 "Created",
                 dataset.manifest.project.created_at.date().to_string(),
-                1,
             );
-        let totals = details_list()
-            .item(
+        let totals = fact_list(96.0)
+            .fact(
                 "Media",
                 format!("{} · {done} done", media_count_label(dataset.assets.len())),
-                1,
             )
-            .item("Labels", label_count_label(dataset.labels.len()), 1)
-            .item(
+            .fact("Labels", label_count_label(dataset.labels.len()))
+            .fact(
                 "Annotations",
                 annotation_count_label(dataset.annotations.len()),
-                1,
             )
-            .item("Image labels", dataset.classifications.len().to_string(), 1)
-            .item("Drafts", draft_count.to_string(), 1);
+            .fact("Image labels", dataset.classifications.len().to_string())
+            .fact("Drafts", draft_count.to_string());
 
         div()
             .size_full()
@@ -56,27 +52,18 @@ impl NotatusWindow {
             .when_some(self.selected_asset(), |panel, asset| {
                 panel.child(
                     details_section("Media").child(
-                        details_list()
-                            .item("Name", asset_display_name(asset), 1)
-                            .item("Type", asset_kind_label(&asset.kind), 1)
-                            .item("Size", asset_dimensions_label(asset), 1)
-                            .item("Split", dataset_split_label(&asset.split), 1)
-                            .item("Location", asset.location.display_path().into_owned(), 1),
+                        fact_list(96.0)
+                            .fact("Name", asset_display_name(asset))
+                            .fact("Type", asset_kind_label(&asset.kind))
+                            .fact("Size", asset_dimensions_label(asset))
+                            .fact("Split", dataset_split_label(&asset.split))
+                            .fact("Location", asset.location.display_path().into_owned()),
                     ),
                 )
             })
             .text_sm()
             .text_color(cx.theme().foreground)
     }
-}
-
-/// One label and value per row, labels in a fixed column.
-fn details_list() -> DescriptionList {
-    DescriptionList::new()
-        .columns(1)
-        .bordered(false)
-        .label_width(px(96.0))
-        .small()
 }
 
 fn details_section(title: &'static str) -> gpui::Div {

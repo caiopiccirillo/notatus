@@ -76,7 +76,7 @@ pub fn launch_gpui() {
             .detach();
 
             let bounds = Bounds::centered(None, size(px(1200.0), px(760.0)), cx);
-            cx.open_window(
+            let window = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     titlebar: Some(TitleBar::title_bar_options()),
@@ -96,8 +96,19 @@ pub fn launch_gpui() {
                     });
                     cx.new(|cx| Root::new(view, window, cx))
                 },
-            )
-            .unwrap();
-            cx.activate(true);
+            );
+            // Without its window the app would keep running with nothing to
+            // close, so a window that fails to open ends it.
+            cx.spawn(async move |cx| {
+                let opened = window.await;
+                cx.update(|cx| match opened {
+                    Ok(_) => cx.activate(true),
+                    Err(error) => {
+                        tracing::error!(%error, "could not open the window");
+                        cx.quit();
+                    }
+                });
+            })
+            .detach();
         });
 }
