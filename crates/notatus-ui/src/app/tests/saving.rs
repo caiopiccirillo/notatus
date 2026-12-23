@@ -319,3 +319,88 @@ fn cancelling_the_save_picker_keeps_the_project(cx: &mut TestAppContext) {
     assert_eq!(cx.windows().len(), 1);
     view.read_with(cx, |notatus, _| assert!(notatus.state.is_dirty()));
 }
+
+/// Closes a window whose project was never saved, which asks what to do.
+fn close_unsaved_window(
+    window: WindowHandle<Root>,
+    view: &gpui::Entity<NotatusWindow>,
+    cx: &mut TestAppContext,
+) {
+    view.update(cx, |notatus, cx| {
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    VisualTestContext::from_window(window.into(), cx).simulate_close();
+    cx.run_until_parked();
+    assert!(has_dialog(window, cx));
+}
+
+#[gpui::test]
+fn escape_on_the_unsaved_question_keeps_the_project(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    close_unsaved_window(window, &view, cx);
+
+    press_keys(window.into(), "escape", cx);
+
+    assert!(!has_dialog(window, cx));
+    assert_eq!(cx.windows().len(), 1);
+    assert!(!cx.did_prompt_for_new_path());
+    view.read_with(cx, |notatus, _| assert!(notatus.state.is_dirty()));
+}
+
+#[gpui::test]
+fn dont_save_is_reachable_from_the_keyboard(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    close_unsaved_window(window, &view, cx);
+
+    // From "Save as…", back past Cancel to "Don't save".
+    press_keys(window.into(), "shift-tab shift-tab enter", cx);
+
+    assert!(!cx.did_prompt_for_new_path());
+    assert!(cx.windows().is_empty());
+}
+
+/// Closes a window whose project folder cannot be written, which asks
+/// whether to leave without the changes.
+fn close_after_a_failed_save(
+    window: WindowHandle<Root>,
+    view: &gpui::Entity<NotatusWindow>,
+    dir: &Path,
+    cx: &mut TestAppContext,
+) {
+    let blocked = dir.join("not-a-folder");
+    std::fs::write(&blocked, "").unwrap();
+    view.update(cx, |notatus, cx| {
+        notatus.project_location = ProjectLocation::local(blocked.join("project"));
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+    VisualTestContext::from_window(window.into(), cx).simulate_close();
+    cx.run_until_parked();
+    assert!(has_dialog(window, cx));
+}
+
+#[gpui::test]
+fn enter_after_a_failed_save_keeps_the_window_open(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, view) = open_test_window(cx);
+    close_after_a_failed_save(window, &view, dir.path(), cx);
+
+    press_keys(window.into(), "enter", cx);
+
+    assert!(!has_dialog(window, cx));
+    assert_eq!(cx.windows().len(), 1);
+    view.read_with(cx, |notatus, _| assert!(notatus.state.is_dirty()));
+}
+
+#[gpui::test]
+fn closing_anyway_after_a_failed_save_is_one_tab_away(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, view) = open_test_window(cx);
+    close_after_a_failed_save(window, &view, dir.path(), cx);
+
+    press_keys(window.into(), "tab enter", cx);
+
+    assert!(cx.windows().is_empty());
+}

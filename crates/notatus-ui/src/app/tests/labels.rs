@@ -1,6 +1,6 @@
 //! Choosing and creating labels through the window.
 
-use super::support::open_test_window;
+use super::support::{open_test_window, press_keys};
 use crate::app::window::{LeftDock, NotatusWindow};
 use gpui::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext};
 use gpui_component::WindowExt as _;
@@ -115,4 +115,28 @@ fn a_taken_or_empty_name_keeps_the_question_open(cx: &mut TestAppContext) {
     cx.simulate_keystrokes(window.into(), "escape");
     cx.run_until_parked();
     assert_eq!(label_names(&view, cx), ["Truck"]);
+}
+
+#[gpui::test]
+fn enter_pressed_on_the_keyboard_creates_the_label(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+
+    press_keys(window.into(), "secondary-shift-l", cx);
+    cx.simulate_input(window.into(), "Truck");
+    press_keys(window.into(), "enter", cx);
+
+    assert_eq!(label_names(&view, cx), ["Truck"]);
+    assert!(!has_dialog(window.into(), cx));
+}
+
+#[gpui::test]
+fn escape_creates_no_label(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+
+    press_keys(window.into(), "secondary-shift-l", cx);
+    cx.simulate_input(window.into(), "Truck");
+    press_keys(window.into(), "escape", cx);
+
+    assert!(label_names(&view, cx).is_empty());
+    assert!(!has_dialog(window.into(), cx));
 }
