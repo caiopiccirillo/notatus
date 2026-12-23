@@ -1,4 +1,5 @@
 use crate::app::autosave::AutosaveState;
+use crate::app::canvas::RecentImages;
 use crate::app::catalog::CommandStatus;
 use crate::app::export_commands::{ExportJob, ExportOptions};
 use crate::app::helpers::hex_color;
@@ -59,6 +60,7 @@ pub(super) struct NotatusWindow {
     pub(super) export: ExportOptions,
     pub(super) export_job: Option<ExportJob>,
     pub(super) canvas_image_layout: SharedImageLayout,
+    pub(super) images: Entity<RecentImages>,
     pub(super) focus_handle: FocusHandle,
     pub(super) command_state: Entity<CommandState>,
     pub(super) autosave: AutosaveState,
@@ -185,6 +187,7 @@ impl NotatusWindow {
             export: Default::default(),
             export_job: None,
             canvas_image_layout: Rc::new(RefCell::new(None)),
+            images: RecentImages::new(cx),
             focus_handle,
             command_state,
             autosave: AutosaveState::new(),

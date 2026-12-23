@@ -6,7 +6,7 @@ use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
 use crate::app::{CanvasImageLayout, DEFAULT_LABEL_COLOR, SharedImageLayout};
 use gpui::prelude::*;
-use gpui::{AvailableSpace, Context, IntoElement, ObjectFit, Role, SharedString, div, img};
+use gpui::{AvailableSpace, Context, Entity, IntoElement, ObjectFit, Role, SharedString, div, img};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use notatus_core::{AnnotationRecord, AssetLocation, AssetRecord, ReviewState};
@@ -17,6 +17,9 @@ mod hit_test;
 mod interaction;
 mod layout;
 mod overlay;
+mod recent_images;
+
+pub(super) use recent_images::RecentImages;
 
 use crate::app::tools::{CanvasViewport, DrawingState, PolygonDrawingState, TOOLBAR_SPACE};
 use crate::app::view_options::CanvasViewOptions;
@@ -100,6 +103,7 @@ impl NotatusWindow {
             .when_some(selected_asset, |canvas, asset| {
                 canvas.child(interactive_image_canvas(InteractiveImageCanvas {
                     asset,
+                    images: self.images.clone(),
                     view,
                     drawing,
                     polygon_drawing,
@@ -256,6 +260,7 @@ fn recent_project_list(recent: Vec<PathBuf>) -> impl IntoElement {
 
 struct InteractiveImageCanvas<'a> {
     asset: &'a AssetRecord,
+    images: Entity<RecentImages>,
     view: gpui::WeakEntity<NotatusWindow>,
     drawing: Option<DrawingState>,
     polygon_drawing: Option<PolygonDrawingState>,
@@ -272,6 +277,7 @@ struct InteractiveImageCanvas<'a> {
 fn interactive_image_canvas(args: InteractiveImageCanvas<'_>) -> impl IntoElement {
     let InteractiveImageCanvas {
         asset,
+        images,
         view,
         drawing,
         polygon_drawing,
@@ -296,6 +302,7 @@ fn interactive_image_canvas(args: InteractiveImageCanvas<'_>) -> impl IntoElemen
 
     let layout_for_prepaint = shared_image_layout.clone();
     let image = img(image_path.clone())
+        .image_cache(&images)
         .debug_selector(|| "canvas-image".into())
         .with_loading(|| canvas_message("Loading image").into_any_element())
         .with_fallback(|| canvas_message("Unable to load selected image").into_any_element());
