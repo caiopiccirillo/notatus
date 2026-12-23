@@ -73,6 +73,8 @@ the top of the file:
 - `failures.rs`: failures shown as notifications that stay until dismissed
 - `autosave.rs`, `project_commands.rs`, `project_session.rs`: saving and
   opening projects
+- `disk_changes.rs`: asking which version to keep when the project files changed
+  on disk
 - `leaving.rs`: keeping the work before the window closes or another project
   replaces this one
 - `media_import.rs`: importing files and folders

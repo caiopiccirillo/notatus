@@ -12,8 +12,9 @@ use crate::app::leaving::Leave;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
 use gpui::{Context, Window};
-use notatus_storage::{LocalProjectStore, ProjectStore as _};
-use std::path::Path;
+use notatus_core::Dataset;
+use notatus_storage::{LocalProjectStore, ProjectStamp, StorageError};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub(super) const AUTOSAVE_DELAY: Duration = Duration::from_millis(1500);
@@ -36,9 +37,49 @@ pub(super) struct AutosaveState {
     announce: bool,
     /// What waits for pending changes to reach disk.
     leaving: Option<Leave>,
+    /// The project files as this window last read or wrote them, or `None`
+    /// for a folder it has not written to yet.
+    pub(super) stamp: Option<ProjectStamp>,
+    /// Someone else changed the project files. Saving is paused until the
+    /// person picks a version; see `disk_changes.rs`.
+    pub(super) changed_on_disk: bool,
     /// Closing may go ahead without saving: everything is saved or the
     /// person chose to discard what is not.
     close_confirmed: bool,
+}
+
+/// What a save may replace.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Overwrite {
+    /// Only what this window last read or wrote.
+    Own,
+    /// Whatever is there, after copying it to the recovery folder.
+    AfterBackup,
+}
+
+/// A save that reached the disk.
+struct Saved {
+    stamp: ProjectStamp,
+    /// Where the version it replaced was copied, if that was not ours.
+    backup: Option<PathBuf>,
+}
+
+fn write_project(
+    folder: &Path,
+    dataset: &Dataset,
+    stamp: Option<&ProjectStamp>,
+    overwrite: Overwrite,
+) -> Result<Saved, StorageError> {
+    let store = LocalProjectStore::new(folder);
+    let backup = match overwrite {
+        Overwrite::AfterBackup => Some(store.back_up_files()?),
+        Overwrite::Own => None,
+    };
+    let stamp = match (overwrite, stamp) {
+        (Overwrite::Own, Some(stamp)) => store.save_if_unchanged(dataset, stamp)?,
+        _ => store.save_over(dataset)?,
+    };
+    Ok(Saved { stamp, backup })
 }
 
 impl AutosaveState {
@@ -68,6 +109,7 @@ impl NotatusWindow {
         if !self.autosave.enabled
             || !self.state.is_dirty()
             || self.project_location.path().is_none()
+            || self.autosave.changed_on_disk
             || self.autosave.scheduled_revision == Some(self.state.revision())
         {
             return;
@@ -85,14 +127,23 @@ impl NotatusWindow {
             // The running save reschedules once it finishes.
             return;
         }
-        if self.state.is_dirty() {
-            self.start_save(cx);
+        if self.state.is_dirty() && !self.autosave.changed_on_disk {
+            self.start_save(Overwrite::Own, cx);
         }
     }
 
     /// Saves to the project folder right away, even when nothing changed,
     /// and reports the result. Waits for a save already running first.
+    /// While the files on disk are someone else's, asks about them again.
     pub(super) fn save_now(&mut self, cx: &mut Context<Self>) {
+        if self.autosave.changed_on_disk {
+            return self.ask_about_disk_changes(cx);
+        }
+        self.save_with(Overwrite::Own, cx);
+    }
+
+    /// Saves right away, replacing no more than `overwrite` allows.
+    pub(super) fn save_with(&mut self, overwrite: Overwrite, cx: &mut Context<Self>) {
         if self.project_location.path().is_none() {
             return;
         }
@@ -101,12 +152,12 @@ impl NotatusWindow {
         if self.autosave.saving {
             self.autosave.save_requested = true;
         } else {
-            self.start_save(cx);
+            self.start_save(overwrite, cx);
         }
         cx.notify();
     }
 
-    fn start_save(&mut self, cx: &mut Context<Self>) {
+    fn start_save(&mut self, overwrite: Overwrite, cx: &mut Context<Self>) {
         let Some(path) = self.project_location.path().map(Path::to_path_buf) else {
             return;
         };
@@ -114,63 +165,85 @@ impl NotatusWindow {
         let revision = self.state.revision();
         let generation = self.autosave.generation;
         let dataset = self.state.dataset().clone();
+        let stamp = self.autosave.stamp.clone();
         self.autosave.saving = true;
         cx.notify();
 
         let save = cx
             .background_executor()
-            .spawn(async move { LocalProjectStore::new(&path).save_dataset(&dataset) });
+            .spawn(async move { write_project(&path, &dataset, stamp.as_ref(), overwrite) });
         cx.spawn(async move |this, cx| {
             let result = save.await;
             let _ = this.update(cx, |this, cx| {
                 if this.autosave.generation == generation {
-                    this.finish_save(revision, result.map_err(|error| error.to_string()), cx);
+                    this.finish_save(revision, result, cx);
                 }
             });
         })
         .detach();
     }
 
-    fn finish_save(&mut self, revision: u64, result: Result<(), String>, cx: &mut Context<Self>) {
+    fn finish_save(
+        &mut self,
+        revision: u64,
+        result: Result<Saved, StorageError>,
+        cx: &mut Context<Self>,
+    ) {
         self.autosave.saving = false;
-        if let Err(error) = result {
-            let announced = std::mem::take(&mut self.autosave.announce);
-            self.autosave.save_requested = false;
-            let title = if announced {
-                "Save failed"
-            } else {
-                "Autosave failed"
-            };
-            if let Some(leave) = self.autosave.leaving.take() {
-                // The dialog says so already.
-                self.status_message = Some(format!("{title}: {error}"));
-                self.confirm_leave_after_failed_save(leave, error, cx);
-            } else {
-                self.report_failure(title, error, cx);
-            }
-            // Retry only after the next edit, not in a loop.
-            cx.notify();
-            return;
-        }
+        let saved = match result {
+            Ok(saved) => saved,
+            Err(error) => return self.finish_failed_save(error, cx),
+        };
 
+        self.autosave.stamp = Some(saved.stamp);
+        self.settle_disk_changes(cx);
         self.state.mark_revision_saved(revision);
         self.autosave.scheduled_revision = None;
         if std::mem::take(&mut self.autosave.save_requested) {
-            self.start_save(cx);
+            self.start_save(Overwrite::Own, cx);
         } else if let Some(leave) = self.autosave.leaving.take() {
             if self.state.is_dirty() {
                 self.autosave.leaving = Some(leave);
-                self.start_save(cx);
+                self.start_save(Overwrite::Own, cx);
             } else {
                 self.status_message = None;
                 self.go_on_to(leave, cx);
             }
         } else {
             if std::mem::take(&mut self.autosave.announce) {
-                self.status_message = Some("Saved project".to_string());
+                self.status_message = Some(match saved.backup {
+                    Some(dir) => {
+                        format!("Saved project; the other version is in {}", dir.display())
+                    }
+                    None => "Saved project".to_string(),
+                });
             }
             self.schedule_autosave(cx);
         }
+        cx.notify();
+    }
+
+    fn finish_failed_save(&mut self, error: StorageError, cx: &mut Context<Self>) {
+        let announced = std::mem::take(&mut self.autosave.announce);
+        self.autosave.save_requested = false;
+        let changed_on_disk = matches!(error, StorageError::ChangedOnDisk { .. });
+        if changed_on_disk {
+            self.ask_about_disk_changes(cx);
+        }
+        let error = error.to_string();
+        let title = if announced {
+            "Save failed"
+        } else {
+            "Autosave failed"
+        };
+        if let Some(leave) = self.autosave.leaving.take() {
+            // The dialog says so already.
+            self.status_message = Some(format!("{title}: {error}"));
+            self.confirm_leave_after_failed_save(leave, error, cx);
+        } else if !changed_on_disk {
+            self.report_failure(title, error, cx);
+        }
+        // Retry only after the next edit, not in a loop.
         cx.notify();
     }
 
@@ -184,7 +257,7 @@ impl NotatusWindow {
         self.autosave.leaving = Some(leave);
         self.autosave.timer = None;
         if !self.autosave.saving {
-            self.start_save(cx);
+            self.start_save(Overwrite::Own, cx);
         }
     }
 
@@ -210,6 +283,9 @@ impl NotatusWindow {
     pub(super) fn save_status(&self) -> &'static str {
         if self.autosave.saving {
             return "Saving…";
+        }
+        if self.autosave.changed_on_disk {
+            return "Changed on disk";
         }
         match (&self.project_location, self.state.is_dirty()) {
             (ProjectLocation::Unsaved, _) => "Not saved to disk",

@@ -29,7 +29,7 @@ project-root/
   assets.jsonl
   annotations.jsonl
   classifications.jsonl
-  .notatus-recovery/      # only after a project needed repair on load
+  .notatus-recovery/      # copies made before a repair or a reload
 ```
 
 ## File Responsibilities
@@ -102,6 +102,15 @@ reach disk, and ask before discarding a project that was never saved to a
 folder. A failed save or autosave raises an
 error notification that stays until dismissed, as well as the status message,
 and is retried after the next edit.
+
+### When the files changed on disk
+
+The app saves with `save_if_unchanged()`. When `git pull`, `dvc checkout`, or a
+second window wrote to an open project, saving pauses and a notification asks
+which version to keep. "Load disk version" first saves a copy of unsaved
+changes, and "Keep mine" first copies the files on disk, both to
+`.notatus-recovery/<UTC timestamp>/`. Until one is picked nothing is
+overwritten, the title bar says "Changed on disk", and Ctrl+S asks again.
 
 ## Load Flow
 

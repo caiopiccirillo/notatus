@@ -226,14 +226,11 @@ fn valid_confidence(value: f32) -> bool {
     value.is_finite() && (0.0..=1.0).contains(&value)
 }
 
-/// Copies the project files as they are on disk into a new, timestamped
-/// folder under [`RECOVERY_DIR`] and returns that folder.
+/// Creates a new, timestamped folder under [`RECOVERY_DIR`].
 ///
-/// Projects can come from someone else, so symlinks are never followed: a
-/// symlinked recovery folder is refused, since it would put the copies
-/// outside the project, and a symlinked project file is backed up as the
-/// link itself, so whatever it points to is never copied into the project.
-pub(crate) fn back_up_project_files(root: &Path) -> Result<PathBuf, StorageError> {
+/// Projects can come from someone else, so a symlinked recovery folder is
+/// refused: it would put the copies outside the project.
+pub(crate) fn new_backup_dir(root: &Path) -> Result<PathBuf, StorageError> {
     let parent = root.join(RECOVERY_DIR);
     match fs::symlink_metadata(&parent) {
         Ok(metadata) if !metadata.is_dir() => {
@@ -267,7 +264,16 @@ pub(crate) fn back_up_project_files(root: &Path) -> Result<PathBuf, StorageError
         now.minute(),
         now.second()
     );
-    let dir = unique_dir(&parent, &stamp)?;
+    unique_dir(&parent, &stamp)
+}
+
+/// Copies the project files as they are on disk into a new backup folder and
+/// returns that folder.
+///
+/// A symlinked project file is backed up as the link itself, so whatever it
+/// points to is never copied into the project.
+pub(crate) fn back_up_project_files(root: &Path) -> Result<PathBuf, StorageError> {
+    let dir = new_backup_dir(root)?;
 
     for name in PROJECT_FILES {
         let source_path = root.join(name);
@@ -285,7 +291,7 @@ pub(crate) fn back_up_project_files(root: &Path) -> Result<PathBuf, StorageError
             source,
         })?;
     }
-    tracing::warn!(dir = %dir.display(), "copied project files before repair");
+    tracing::warn!(dir = %dir.display(), "copied project files");
     Ok(dir)
 }
 

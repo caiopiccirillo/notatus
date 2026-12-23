@@ -251,6 +251,21 @@ fn screenshots() {
     .unwrap();
     capture(&mut cx, window, &out_dir.join("export-dark.png"));
 
+    // The project files changed under unsaved edits.
+    cx.update_window(window, |_, window, cx| {
+        window.close_all_dialogs(cx);
+        view.update(cx, |notatus, cx| notatus.ask_about_disk_changes(cx));
+    })
+    .unwrap();
+    capture(&mut cx, window, &out_dir.join("disk-changes-dark.png"));
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |notatus, cx| {
+            notatus.settle_disk_changes(cx);
+            notatus.status_message = None;
+        });
+    })
+    .unwrap();
+
     cx.update_window(window, |_, window, cx| {
         window.close_all_dialogs(cx);
         view.update(cx, |notatus, cx| notatus.leave(Leave::Close, window, cx));

@@ -152,6 +152,21 @@ impl LocalProjectStore {
         self.write_files(dataset, Some(since))
     }
 
+    /// Copies the project files, as they are on disk, into a new folder under
+    /// [`RECOVERY_DIR`] and returns that folder.
+    pub fn back_up_files(&self) -> Result<PathBuf, StorageError> {
+        recovery::back_up_project_files(&self.root)
+    }
+
+    /// Saves `dataset` into a new folder under [`RECOVERY_DIR`], leaving the
+    /// project files alone, and returns that folder. It opens like any
+    /// project.
+    pub fn back_up_dataset(&self, dataset: &Dataset) -> Result<PathBuf, StorageError> {
+        let dir = recovery::new_backup_dir(&self.root)?;
+        Self::new(&dir).save_over(dataset)?;
+        Ok(dir)
+    }
+
     /// The project files that changed since `since` was taken.
     pub fn changed_files(&self, since: &ProjectStamp) -> Result<Vec<&'static str>, StorageError> {
         since.changed_files(&self.root)
