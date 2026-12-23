@@ -53,7 +53,6 @@ const LABEL_COLORS: [&str; 8] = [
 struct CanvasImageLayout {
     fit_bounds: Bounds<Pixels>,
     image_bounds: Bounds<Pixels>,
-    image_bounds_in_canvas: Bounds<Pixels>,
 }
 
 type SharedImageLayout = Rc<RefCell<Option<CanvasImageLayout>>>;

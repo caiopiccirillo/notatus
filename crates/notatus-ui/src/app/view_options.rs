@@ -249,7 +249,9 @@ impl NotatusWindow {
     fn image_scale(&self, window: &Window) -> Option<f32> {
         let layout = (*self.canvas_image_layout.borrow())?;
         let image_width = self.selected_asset()?.dimensions.width as f32;
-        Some(f32::from(layout.image_bounds.size.width) * window.scale_factor() / image_width)
+        // The zoom itself, not the bounds last drawn, which lag behind it.
+        let shown_width = f32::from(layout.fit_bounds.size.width) * self.tools.viewport.zoom;
+        Some(shown_width * window.scale_factor() / image_width)
     }
 }
 

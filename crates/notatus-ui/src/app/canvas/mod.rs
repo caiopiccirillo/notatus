@@ -4,9 +4,9 @@ use crate::app::helpers::{
 };
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
-use crate::app::{DEFAULT_LABEL_COLOR, SharedImageLayout};
+use crate::app::{CanvasImageLayout, DEFAULT_LABEL_COLOR, SharedImageLayout};
 use gpui::prelude::*;
-use gpui::{Context, IntoElement, ObjectFit, Role, SharedString, div, img};
+use gpui::{AvailableSpace, Context, IntoElement, ObjectFit, Role, SharedString, div, img};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _};
 use notatus_core::{AnnotationRecord, AssetLocation, AssetRecord, ReviewState};
@@ -21,7 +21,7 @@ mod overlay;
 use crate::app::tools::{CanvasViewport, DrawingState, PolygonDrawingState, TOOLBAR_SPACE};
 use crate::app::view_options::CanvasViewOptions;
 use interaction::attach_canvas_interactions;
-use layout::{apply_viewport_to_bounds, canvas_image_layout, compute_image_bounds};
+use layout::{apply_viewport_to_bounds, compute_image_bounds};
 use overlay::{
     AnnotationOverlay, OverlayReview, paint_annotations, paint_crosshair, paint_drawing_preview,
     paint_polygon_preview,
@@ -285,10 +285,10 @@ fn interactive_image_canvas(args: InteractiveImageCanvas<'_>) -> impl IntoElemen
     let img_height = asset.dimensions.height as f64;
     let annotations = annotations.to_vec();
     let annotations_for_paint = annotations.clone();
-    let rendered_image_layout = *shared_image_layout.borrow();
 
     let layout_for_prepaint = shared_image_layout.clone();
     let image = img(image_path.clone())
+        .debug_selector(|| "canvas-image".into())
         .with_loading(|| canvas_message("Loading image").into_any_element())
         .with_fallback(|| canvas_message("Unable to load selected image").into_any_element());
 
@@ -303,39 +303,39 @@ fn interactive_image_canvas(args: InteractiveImageCanvas<'_>) -> impl IntoElemen
         .size_full()
         .when_some(canvas_cursor, |canvas, cursor| canvas.cursor(cursor))
         .relative()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(match rendered_image_layout {
-            Some(layout) => image
-                .absolute()
-                .left(layout.image_bounds_in_canvas.origin.x)
-                .top(layout.image_bounds_in_canvas.origin.y)
-                .w(layout.image_bounds_in_canvas.size.width)
-                .h(layout.image_bounds_in_canvas.size.height)
-                .object_fit(ObjectFit::Fill)
-                .into_any_element(),
-            // Not laid out yet: start loading, and show it next frame in place.
-            None => image
-                .size_full()
-                .object_fit(ObjectFit::Contain)
-                .invisible()
-                .into_any_element(),
-        })
         .child(
             gpui::canvas(
                 move |bounds, window, cx| {
                     let fit_bounds =
                         compute_image_bounds(bounds, TOOLBAR_SPACE, img_width, img_height);
                     let img_bounds = apply_viewport_to_bounds(fit_bounds, viewport);
-                    let layout = canvas_image_layout(bounds, fit_bounds, img_bounds);
-                    if *layout_for_prepaint.borrow() != Some(layout) {
-                        *layout_for_prepaint.borrow_mut() = Some(layout);
-                        cx.notify(window.current_view());
+                    let before = layout_for_prepaint.borrow_mut().replace(CanvasImageLayout {
+                        fit_bounds,
+                        image_bounds: img_bounds,
+                    });
+                    if before.is_none_or(|before| before.fit_bounds != fit_bounds) {
+                        // The status bar was built before this and shows the
+                        // zoom. gpui drops a notify made while drawing.
+                        let view = window.current_view();
+                        cx.defer(move |cx| cx.notify(view));
                     }
-                    img_bounds
+                    // Placed here, in the frame that works out its bounds, so
+                    // the picture and the boxes over it cannot come apart.
+                    let mut image = image
+                        .w(img_bounds.size.width)
+                        .h(img_bounds.size.height)
+                        .object_fit(ObjectFit::Fill)
+                        .into_any_element();
+                    image.prepaint_as_root(
+                        img_bounds.origin,
+                        img_bounds.size.map(AvailableSpace::Definite),
+                        window,
+                        cx,
+                    );
+                    (image, img_bounds)
                 },
-                move |_bounds, img_bounds, window, cx| {
+                move |_bounds, (mut image, img_bounds), window, cx| {
+                    image.paint(window, cx);
                     paint_annotations(
                         &annotations_for_paint,
                         img_bounds,
