@@ -7,7 +7,7 @@
 use crate::ExportError;
 use std::collections::BTreeSet;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 /// Name of the file that marks a folder as a Notatus export and lists the
@@ -27,7 +27,12 @@ enum Marker {
 
 impl Marker {
     fn read(folder: &Path) -> Option<Self> {
-        let contents = fs::read_to_string(folder.join(EXPORT_MARKER)).ok()?;
+        let path = folder.join(EXPORT_MARKER);
+        // A link is not a marker: exports only write plain files.
+        if !fs::symlink_metadata(&path).ok()?.is_file() {
+            return None;
+        }
+        let contents = fs::read_to_string(path).ok()?;
         let files: BTreeSet<String> = contents
             .lines()
             .filter_map(|line| serde_json::from_str(line).ok())
@@ -65,7 +70,7 @@ fn write_marker(folder: &Path, files: &BTreeSet<String>) -> Result<(), ExportErr
         contents.push_str(&serde_json::Value::from(file.as_str()).to_string());
         contents.push('\n');
     }
-    write_file(&folder.join(EXPORT_MARKER), &contents)
+    replace_file(&folder.join(EXPORT_MARKER), &contents)
 }
 
 /// The files under `folder/entry`, or `entry` itself when it is one, with `/`
@@ -139,12 +144,32 @@ pub(crate) fn write_files(folder: &Path, files: &[(&str, &str)]) -> Result<(), E
     // still known to be ours.
     write_marker(folder, &names.iter().map(ToString::to_string).collect())?;
     for (name, contents) in files {
-        let path = folder.join(name);
-        let staged = hidden_sibling(&path, "tmp");
-        write_file(&staged, contents)?;
-        fs::rename(&staged, &path).map_err(|source| ExportError::Io { path, source })?;
+        replace_file(&folder.join(name), contents)?;
     }
     Ok(())
+}
+
+/// Replaces the file at `path` in one step. A link there is itself replaced
+/// and never followed, as someone else may have put it in a shared folder to
+/// have the export overwrite what it points to.
+fn replace_file(path: &Path, contents: &str) -> Result<(), ExportError> {
+    let staged = hidden_sibling(path, "tmp");
+    let write = || {
+        match fs::remove_file(&staged) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        let mut file = fs::File::create_new(&staged)?;
+        file.write_all(contents.as_bytes())?;
+        fs::rename(&staged, path)
+    };
+    write().map_err(|source| {
+        let _ = fs::remove_file(&staged);
+        ExportError::Io {
+            path: path.to_path_buf(),
+            source,
+        }
+    })
 }
 
 /// A hidden folder next to the export target, deleted unless swapped in.
@@ -187,7 +212,12 @@ impl StagingDir {
             return fs::rename(&self.path, target).map_err(failed);
         }
         let retired = hidden_sibling(target, "old");
-        create_dir_all(&retired)?;
+        // Fails if it exists, so nothing is moved into a folder or link that
+        // this export did not make.
+        fs::create_dir(&retired).map_err(|source| ExportError::Io {
+            path: retired.clone(),
+            source,
+        })?;
         let swapped = [&[EXPORT_MARKER], entries].concat();
         match swap_entries(&self.path, target, &retired, &swapped) {
             Ok(()) => {
@@ -292,5 +322,37 @@ mod tests {
         fs::write(dir.path().join("data.yaml"), "old").unwrap();
 
         ensure_replaceable(dir.path(), &["data.yaml"]).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_in_the_folder_are_never_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("private.txt");
+        fs::write(&private, "\"annotations.json\"\n").unwrap();
+        let folder = dir.path().join("coco");
+        fs::create_dir(&folder).unwrap();
+        let link = |name: &str| {
+            std::os::unix::fs::symlink(&private, folder.join(name)).unwrap();
+        };
+        link(EXPORT_MARKER);
+        let staged = hidden_sibling(&folder.join("annotations.json"), "tmp");
+        link(staged.file_name().unwrap().to_str().unwrap());
+
+        write_files(&folder, &[("annotations.json", "{}")]).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(&private).unwrap(),
+            "\"annotations.json\"\n"
+        );
+        assert_eq!(
+            fs::read_to_string(folder.join("annotations.json")).unwrap(),
+            "{}"
+        );
+
+        // A linked marker vouches for nothing.
+        fs::remove_file(folder.join(EXPORT_MARKER)).unwrap();
+        link(EXPORT_MARKER);
+        ensure_replaceable(&folder, &["annotations.json"]).unwrap_err();
     }
 }
