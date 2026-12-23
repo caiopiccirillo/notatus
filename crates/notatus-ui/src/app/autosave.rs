@@ -26,7 +26,7 @@ pub(super) struct AutosaveState {
     timer: Option<gpui::Task<()>>,
     saving: bool,
     /// The revision last handed to the scheduler, to ignore re-renders.
-    scheduled_revision: Option<u64>,
+    pub(super) scheduled_revision: Option<u64>,
     /// Bumped when another project is loaded, so late saves are ignored.
     generation: u64,
     /// Someone asked to save while a save was running; start another one
@@ -88,6 +88,10 @@ impl AutosaveState {
             enabled: true,
             ..Self::default()
         }
+    }
+
+    pub(super) fn is_saving(&self) -> bool {
+        self.saving
     }
 
     /// Forgets pending work after the project was replaced or moved.

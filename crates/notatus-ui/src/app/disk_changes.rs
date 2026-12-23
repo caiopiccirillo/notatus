@@ -13,11 +13,52 @@ use gpui::{AnyElement, App, Context, Window, div};
 use gpui_component::button::Button;
 use gpui_component::notification::Notification;
 use gpui_component::{Sizable as _, WindowExt as _};
+use notatus_storage::LocalProjectStore;
+use std::path::Path;
 
 /// Identifies the question, so asking again replaces it.
 struct DiskChangesNotification;
 
 impl NotatusWindow {
+    /// Looks for changes made while another program had the focus, so they
+    /// are noticed before anyone draws on an old version.
+    pub(super) fn check_for_disk_changes(&mut self, cx: &mut Context<Self>) {
+        let Some((folder, stamp)) = self
+            .project_location
+            .path()
+            .map(Path::to_path_buf)
+            .zip(self.autosave.stamp.clone())
+        else {
+            return;
+        };
+        let look = cx.background_executor().spawn({
+            let stamp = stamp.clone();
+            async move { LocalProjectStore::new(folder).changed_files(&stamp) }
+        });
+        cx.spawn(async move |this, cx| {
+            // A folder that cannot be read says so when it is saved to.
+            let Ok(changed) = look.await else { return };
+            let _ = this.update(cx, |this, cx| {
+                // A save or another project since then has its own stamp.
+                if this.autosave.is_saving() || this.autosave.stamp.as_ref() != Some(&stamp) {
+                    return;
+                }
+                match (changed.is_empty(), this.autosave.changed_on_disk) {
+                    (false, false) => this.ask_about_disk_changes(cx),
+                    // The files were put back as they were.
+                    (true, true) => {
+                        this.settle_disk_changes(cx);
+                        this.status_message = None;
+                        this.schedule_autosave(cx);
+                        cx.notify();
+                    }
+                    _ => {}
+                }
+            });
+        })
+        .detach();
+    }
+
     /// Stops saving and asks which version to keep. The question can be
     /// dismissed: nothing is overwritten meanwhile, and saving asks again.
     pub(super) fn ask_about_disk_changes(&mut self, cx: &mut Context<Self>) {
@@ -53,6 +94,8 @@ impl NotatusWindow {
         if !std::mem::take(&mut self.autosave.changed_on_disk) {
             return;
         }
+        // Edits made while saving was paused are due again.
+        self.autosave.scheduled_revision = None;
         let handle = self.window_handle;
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, cx| {

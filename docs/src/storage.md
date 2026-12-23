@@ -107,7 +107,8 @@ and is retried after the next edit.
 
 The app saves with `save_if_unchanged()`. When `git pull`, `dvc checkout`, or a
 second window wrote to an open project, saving pauses and a notification asks
-which version to keep. "Load disk version" first saves a copy of unsaved
+which version to keep. The app also looks when its window gets the focus back,
+so a pull is noticed before anyone draws on the old version. "Load disk version" first saves a copy of unsaved
 changes, and "Keep mine" first copies the files on disk, both to
 `.notatus-recovery/<UTC timestamp>/`. Until one is picked nothing is
 overwritten, the title bar says "Changed on disk", and Ctrl+S asks again.

@@ -41,9 +41,8 @@ fn labels_shown(view: &gpui::Entity<NotatusWindow>, cx: &mut TestAppContext) -> 
     })
 }
 
-/// Opens a project holding the label "base", lets another program add
-/// "theirs", and then adds "mine" in the window and waits for the autosave.
-fn edit_after_a_change_on_disk(
+/// Opens a project holding the label "base".
+fn open_project(
     dir: &Path,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<Root>, gpui::Entity<NotatusWindow>) {
@@ -55,6 +54,16 @@ fn edit_after_a_change_on_disk(
     })
     .unwrap();
     cx.run_until_parked();
+    (window, view)
+}
+
+/// Opens that project, lets another program add "theirs", and then adds
+/// "mine" in the window and waits for the autosave.
+fn edit_after_a_change_on_disk(
+    dir: &Path,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<Root>, gpui::Entity<NotatusWindow>) {
+    let (window, view) = open_project(dir, cx);
     change_on_disk(dir, "theirs");
     view.update(cx, |notatus, cx| {
         notatus.state.add_label("mine");
@@ -175,4 +184,69 @@ fn closing_does_not_overwrite_files_changed_on_disk(cx: &mut TestAppContext) {
         "it asks before losing either version"
     );
     assert_eq!(labels_in(dir.path()), ["base", "theirs"]);
+}
+
+/// Leaves the window for another program and comes back.
+fn switch_away_and_back(window: WindowHandle<Root>, cx: &mut TestAppContext) {
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    cx.deactivate_window();
+    cx.run_until_parked();
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn coming_back_to_the_window_notices_changes_before_any_edit(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, view) = open_project(dir.path(), cx);
+    switch_away_and_back(window, cx);
+    assert_eq!(notifications(window, cx), 0, "nothing changed yet");
+
+    change_on_disk(dir.path(), "theirs");
+    switch_away_and_back(window, cx);
+    assert_eq!(notifications(window, cx), 1);
+
+    answer("disk-changes-load", window, cx);
+    assert_eq!(labels_shown(&view, cx), ["base", "theirs"]);
+    assert!(
+        !dir.path().join(RECOVERY_DIR).exists(),
+        "there was nothing of mine to keep"
+    );
+}
+
+#[gpui::test]
+fn the_question_goes_away_when_the_files_are_put_back(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, view) = open_project(dir.path(), cx);
+    let labels = dir.path().join(notatus_storage::LABELS_FILE);
+    let before = std::fs::read(&labels).unwrap();
+    change_on_disk(dir.path(), "theirs");
+    switch_away_and_back(window, cx);
+    assert_eq!(notifications(window, cx), 1);
+
+    std::fs::write(&labels, before).unwrap();
+    switch_away_and_back(window, cx);
+
+    // Past the exit animation.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert_eq!(notifications(window, cx), 0);
+    view.read_with(cx, |notatus, _| assert_eq!(notatus.save_status(), "Saved"));
+}
+
+#[gpui::test]
+fn autosave_resumes_when_the_files_are_put_back(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, _) = edit_after_a_change_on_disk(dir.path(), cx);
+    let store = LocalProjectStore::new(dir.path());
+    let mut dataset = store.load_dataset().unwrap();
+    dataset.labels.retain(|label| label.name != "theirs");
+    store.save_dataset(&dataset).unwrap();
+
+    switch_away_and_back(window, cx);
+    cx.executor().advance_clock(AUTOSAVE_DELAY);
+    cx.run_until_parked();
+
+    assert_eq!(labels_in(dir.path()), ["base", "mine"]);
 }
