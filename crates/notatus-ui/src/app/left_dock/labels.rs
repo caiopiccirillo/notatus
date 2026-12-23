@@ -6,7 +6,7 @@ use crate::app::helpers::{
 use crate::app::window::NotatusWindow;
 use crate::app::{DEFAULT_LABEL_COLOR, LABEL_COLORS};
 use gpui::prelude::*;
-use gpui::{Action as _, App, Context, FontWeight, IntoElement, Window, div, px};
+use gpui::{Action as _, App, Context, FontWeight, IntoElement, Role, Window, div, px};
 use gpui_component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_component::color_picker::ColorPicker;
 use gpui_component::dialog::DialogButtonProps;
@@ -116,6 +116,13 @@ fn label_row(label: LabelMenuContext, selected: bool, colors: ThemeColor) -> imp
 
     div()
         .id(record_element_id("label-row", uuid))
+        .role(Role::ListItem)
+        .aria_label(format!(
+            "{}, {}",
+            label.label_name,
+            annotation_count_label(label.annotation_count)
+        ))
+        .aria_selected(selected)
         .debug_selector(move || format!("label-row-{debug_name}"))
         .w_full()
         .h(px(36.0))
@@ -159,6 +166,7 @@ fn label_row(label: LabelMenuContext, selected: bool, colors: ThemeColor) -> imp
                 .small()
                 .ghost()
                 .icon(Icon::new(IconName::Ellipsis))
+                .accessibility_label(format!("Options for {}", label.label_name))
                 .tooltip("Label options")
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .dropdown_menu(move |menu, window, cx| {
@@ -260,7 +268,7 @@ fn open_label_rename_dialog(
         dialog
             .width(px(360.0))
             .title("Rename label")
-            .child(Input::new(&input).small().w_full())
+            .child(Input::new(&input).aria_label("Name").small().w_full())
             .button_props(DialogButtonProps::default().ok_text("Done"))
     });
 }

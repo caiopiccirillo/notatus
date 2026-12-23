@@ -9,7 +9,7 @@ use crate::app::helpers::{
 };
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
-use gpui::{IntoElement, div, px};
+use gpui::{IntoElement, Role, div, px};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::scroll::ScrollableElement as _;
@@ -153,6 +153,12 @@ impl NotatusWindow {
 
         div()
             .id(record_element_id("annotation-row", uuid))
+            .role(Role::ListItem)
+            .aria_label(format!(
+                "{label_name}, {}",
+                annotation_geometry_label(&annotation.geometry)
+            ))
+            .aria_selected(selected)
             .flex()
             .items_center()
             .gap_2()
@@ -331,6 +337,7 @@ fn image_label_tag(
                     .ghost()
                     .compact()
                     .icon(Icon::new(IconName::Close))
+                    .accessibility_label(format!("Remove image label {name}"))
                     .tooltip("Remove image label")
                     .on_click(move |_, _, cx| {
                         let _ = view.update(cx, |notatus, cx| {

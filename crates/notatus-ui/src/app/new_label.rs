@@ -30,7 +30,7 @@ pub(super) fn open_new_label_dialog(
             .flatten();
         let name_field = field()
             .label("Name")
-            .child(Input::new(&input).w_full())
+            .child(Input::new(&input).aria_label("Name").w_full())
             .when_some(taken, |field, error| field.error(error));
         let create_view = view.clone();
         let create_input = input.clone();

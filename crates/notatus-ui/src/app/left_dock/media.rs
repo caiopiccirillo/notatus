@@ -301,6 +301,7 @@ impl NotatusWindow {
                         .ghost()
                         .icon(Icon::new(gpui_kit_assets::IconName::ListFilter))
                         .selected(current != MediaFilter::All)
+                        .accessibility_label("Filter media")
                         .tooltip(current.title())
                         .dropdown_menu(move |menu, _, _| {
                             MediaFilter::ALL.into_iter().fold(menu, |menu, filter| {

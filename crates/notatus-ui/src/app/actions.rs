@@ -133,8 +133,11 @@ pub(super) fn bind_keys(cx: &mut App) {
         binding(cx, "shift-d", NextPendingMedia, canvas),
         binding(cx, "m", ToggleMediaDone, canvas),
         binding(cx, "secondary-enter", DoneAndNext, global),
-        binding(cx, "tab", NextAnnotation, canvas),
-        binding(cx, "shift-tab", PreviousAnnotation, canvas),
+        // Not Tab, which moves between controls like in other apps.
+        binding(cx, "down", NextAnnotation, canvas),
+        binding(cx, "s", NextAnnotation, canvas),
+        binding(cx, "up", PreviousAnnotation, canvas),
+        binding(cx, "w", PreviousAnnotation, canvas),
         binding(cx, "backspace", DeleteSelection, canvas),
         binding(cx, "delete", DeleteSelection, canvas),
         binding(cx, "enter", FinishPolygon, canvas),
@@ -320,8 +323,10 @@ impl NotatusWindow {
             .on_action(cx.listener(|this, _: &DeleteSelection, _, cx| {
                 this.delete_selection(cx);
             }))
-            .on_action(cx.listener(|this, _: &Cancel, _, cx| {
+            .on_action(cx.listener(|this, _: &Cancel, window, cx| {
                 this.cancel(cx);
+                // Back from whatever control Tab reached.
+                this.focus_handle.focus(window, cx);
             }))
             .on_action(cx.listener(|this, _: &FinishPolygon, window, cx| {
                 if this.tools.draw_polygon.is_some() {

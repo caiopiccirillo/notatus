@@ -48,7 +48,12 @@ impl NotatusWindow {
             .gap_5()
             .child(
                 details_section("Project")
-                    .child(Input::new(&self.project_name_input).small().w_full())
+                    .child(
+                        Input::new(&self.project_name_input)
+                            .aria_label("Project name")
+                            .small()
+                            .w_full(),
+                    )
                     .child(project)
                     .child(second_check_switch(
                         self.state.review_policy() == ReviewPolicy::Everything,
@@ -95,6 +100,7 @@ fn second_check_switch(on: bool) -> impl IntoElement {
         )
         .child(
             Switch::new("second-check")
+                .accessibility_label("Second check")
                 .checked(on)
                 .on_click(|_, window, cx| {
                     window.dispatch_action(ToggleSecondCheck.boxed_clone(), cx)

@@ -31,5 +31,6 @@ image = { version = "0.25.10", optional = true }
 gpui = { version = "=0.3.0", features = ["test-support"] }
 gpui_platform = { version = "=0.3.0", features = ["test-support"] }
 gpui_renderer_wgpu = { version = "=0.3.0", features = ["test-support"] }
+gpui-base = { version = "1.0.0", features = ["test-support"] }
 gpui-component = { version = "1.0.0", features = ["test-support"] }
 tempfile.workspace = true
