@@ -1,6 +1,6 @@
 //! Saving, closing, and reopening projects through the window.
 
-use super::support::open_test_window;
+use super::support::{open_test_window, press_keys};
 use crate::UiState;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
@@ -292,8 +292,7 @@ fn saving_from_the_unsaved_question_then_closes(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     // Enter takes the recommended answer, which keeps the work.
-    cx.simulate_keystrokes(window.into(), "enter");
-    cx.run_until_parked();
+    press_keys(window.into(), "enter", cx);
     assert!(cx.did_prompt_for_new_path());
     cx.simulate_new_path_selection(|_| Some(target.clone()));
     cx.run_until_parked();
@@ -313,8 +312,7 @@ fn cancelling_the_save_picker_keeps_the_project(cx: &mut TestAppContext) {
     VisualTestContext::from_window(window.into(), cx).simulate_close();
     cx.run_until_parked();
 
-    cx.simulate_keystrokes(window.into(), "enter");
-    cx.run_until_parked();
+    press_keys(window.into(), "enter", cx);
     cx.simulate_new_path_selection(|_| None);
     cx.run_until_parked();
 

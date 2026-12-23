@@ -114,6 +114,10 @@ impl NotatusWindow {
     /// Asks what to do with a project that has no folder to save to.
     fn confirm_discard(&mut self, leave: Leave, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.weak_entity();
+        // Enter presses the focused button, and the dialog would focus
+        // "Don't save" first, so focus starts on the answer that keeps the work.
+        let save_focus = cx.focus_handle();
+        let save_button_focus = save_focus.clone();
         window.open_alert_dialog(cx, move |dialog, _, _| {
             let save_view = view.clone();
             let discard_view = view.clone();
@@ -138,8 +142,12 @@ impl NotatusWindow {
                 )
                 .child(
                     div().flex_none().child(
-                        DialogAction::new()
-                            .child(Button::new("leave-save").primary().label("Save as…")),
+                        DialogAction::new().child(
+                            Button::new("leave-save")
+                                .primary()
+                                .label("Save as…")
+                                .track_focus(&save_button_focus),
+                        ),
                     ),
                 );
             dialog
@@ -151,6 +159,7 @@ impl NotatusWindow {
                     true
                 })
         });
+        save_focus.focus(window, cx);
     }
 
     pub(super) fn confirm_leave_after_failed_save(
