@@ -1,4 +1,3 @@
-use crate::app::CanvasImageLayout;
 use crate::app::tools::CanvasViewport;
 use gpui::{Bounds, Pixels, Point, bounds, px, size};
 use notatus_core::AssetRecord;
@@ -51,24 +50,6 @@ pub(super) fn apply_viewport_to_bounds(
         ),
         size(px(display_w), px(display_h)),
     )
-}
-
-pub(super) fn canvas_image_layout(
-    canvas_bounds: Bounds<Pixels>,
-    fit_bounds: Bounds<Pixels>,
-    image_bounds: Bounds<Pixels>,
-) -> CanvasImageLayout {
-    CanvasImageLayout {
-        fit_bounds,
-        image_bounds,
-        image_bounds_in_canvas: bounds(
-            gpui::point(
-                image_bounds.origin.x - canvas_bounds.origin.x,
-                image_bounds.origin.y - canvas_bounds.origin.y,
-            ),
-            image_bounds.size,
-        ),
-    }
 }
 
 pub(super) fn screen_to_image(
@@ -356,22 +337,6 @@ mod tests {
         assert_eq!(origin_y, -120.0);
         assert_eq!(width, 800.0);
         assert_eq!(height, 600.0);
-    }
-
-    #[test]
-    fn canvas_image_layout_keeps_absolute_and_parent_relative_bounds() {
-        let canvas_bounds = bounds(gpui::point(px(40.0), px(20.0)), size(px(800.0), px(600.0)));
-        let fit_bounds = bounds(gpui::point(px(140.0), px(70.0)), size(px(400.0), px(300.0)));
-        let image_bounds = bounds(gpui::point(px(120.0), px(60.0)), size(px(440.0), px(330.0)));
-
-        let layout = canvas_image_layout(canvas_bounds, fit_bounds, image_bounds);
-
-        let rel_x: f32 = layout.image_bounds_in_canvas.origin.x.into();
-        let rel_y: f32 = layout.image_bounds_in_canvas.origin.y.into();
-        assert_eq!(layout.fit_bounds, fit_bounds);
-        assert_eq!(layout.image_bounds, image_bounds);
-        assert_eq!(rel_x, 80.0);
-        assert_eq!(rel_y, 40.0);
     }
 
     #[test]

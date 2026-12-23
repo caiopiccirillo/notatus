@@ -435,3 +435,61 @@ fn pinching_scales_the_image_with_the_fingers(cx: &mut TestAppContext) {
         assert!(canvas.stayed((30.0, 70.0), position));
     }
 }
+
+impl Canvas {
+    /// Asserts the picture is drawn exactly where boxes and clicks take it to
+    /// be. Compares with what was drawn, not with the layout alone.
+    fn assert_image_under_its_boxes(&mut self, when: &str) {
+        let drawn = self.cx.debug_bounds("canvas-image").unwrap();
+        let expected = self.view.update(&mut self.cx, |notatus, _| {
+            notatus.canvas_image_layout.borrow().unwrap().image_bounds
+        });
+        let off = (drawn.origin - expected.origin).magnitude()
+            + (drawn.bottom_right() - expected.bottom_right()).magnitude();
+        assert!(off < 0.5, "{when}: drawn at {drawn:?}, not {expected:?}");
+    }
+}
+
+#[gpui::test]
+fn the_image_stays_under_its_boxes(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    canvas.assert_image_under_its_boxes("fitted");
+    let pointer = canvas.screen((30.0, 70.0));
+
+    let wheel = ScrollDelta::Lines(gpui::point(0.0, 1.0));
+    canvas.scroll(pointer, wheel, Modifiers::none());
+    canvas.assert_image_under_its_boxes("after one wheel notch");
+
+    let fingers = ScrollDelta::Pixels(gpui::point(px(-12.0), px(25.0)));
+    canvas.scroll(pointer, fingers, Modifiers::none());
+    canvas.assert_image_under_its_boxes("after a pan");
+}
+
+#[gpui::test]
+fn going_back_to_an_image_shows_it_in_place(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    canvas.view.update(&mut canvas.cx, |notatus, cx| {
+        notatus
+            .state
+            .add_local_image_asset("/tmp/notatus-wide.png", 400, 100)
+            .unwrap();
+        cx.notify();
+    });
+    for key in ["d", "a", "d", "a"] {
+        canvas.cx.simulate_keystrokes(key);
+        canvas.cx.run_until_parked();
+        canvas.assert_image_under_its_boxes(key);
+    }
+}
+
+#[gpui::test]
+fn the_zoom_level_does_not_wait_for_a_frame(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let view = canvas.view.clone();
+    let (before, after) = canvas.cx.update(|window, cx| {
+        let before = view.read(cx).zoom_percent(window).unwrap();
+        view.update(cx, |notatus, cx| notatus.zoom_canvas(2.0, cx));
+        (before, view.read(cx).zoom_percent(window).unwrap())
+    });
+    assert!(after.abs_diff(before * 2) <= 1, "{before} then {after}");
+}
