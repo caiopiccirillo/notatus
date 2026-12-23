@@ -9,6 +9,7 @@ use crate::app::project_commands::{
     open_recent_project, prompt_for_new_project, prompt_for_open_project, save_project_then,
 };
 use crate::app::project_session::ProjectLocation;
+use crate::app::unsaved_projects::UnsavedCopy;
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{Context, Window, div};
@@ -18,27 +19,31 @@ use gpui_component::dialog::{DialogAction, DialogButtonProps, DialogClose, Dialo
 use std::path::PathBuf;
 
 /// Why the project is being left, and so what comes next.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone)]
 pub(super) enum Leave {
     Close,
     New,
     Open,
     /// Open the project in this folder, without asking for one.
     OpenRecent(PathBuf),
+    /// Go on with a project an earlier session left unsaved.
+    Restore(UnsavedCopy),
 }
 
 impl Leave {
     fn saving_message(&self) -> &'static str {
         match self {
             Self::Close => "Saving before closing…",
-            Self::New | Self::Open | Self::OpenRecent(_) => "Saving this project first…",
+            Self::New | Self::Open | Self::OpenRecent(_) | Self::Restore(_) => {
+                "Saving this project first…"
+            }
         }
     }
 
     fn discard_text(&self) -> &'static str {
         match self {
             Self::Close => "Discard and close",
-            Self::New | Self::Open | Self::OpenRecent(_) => "Discard changes",
+            Self::New | Self::Open | Self::OpenRecent(_) | Self::Restore(_) => "Discard changes",
         }
     }
 }
@@ -50,7 +55,7 @@ impl NotatusWindow {
     pub(super) fn leave(&mut self, leave: Leave, window: &mut Window, cx: &mut Context<Self>) {
         // Another project can replace this one while its copy is exported,
         // but the export ends with the window.
-        if leave == Leave::Close && self.is_exporting() {
+        if matches!(leave, Leave::Close) && self.is_exporting() {
             return self.confirm_stop_export(window, cx);
         }
         if !self.has_pending_work() {
@@ -69,7 +74,7 @@ impl NotatusWindow {
     /// Does what leaving was for. Nothing is checked again, so call it only
     /// when the work is saved or the person chose to discard it.
     pub(super) fn go_on_to(&mut self, leave: Leave, cx: &mut Context<Self>) {
-        if leave == Leave::Close {
+        if matches!(leave, Leave::Close) {
             return self.close_window(cx);
         }
         self.autosave.may_leave_at = Some(self.state.revision());
@@ -82,6 +87,11 @@ impl NotatusWindow {
                 Leave::New => prompt_for_new_project(view, window, cx),
                 Leave::Open => prompt_for_open_project(view, window, cx),
                 Leave::OpenRecent(folder) => open_recent_project(view, folder, window, cx),
+                Leave::Restore(copy) => {
+                    let _ = view.update(cx, |notatus, cx| {
+                        notatus.restore_unsaved(copy, window, cx);
+                    });
+                }
             });
         });
     }

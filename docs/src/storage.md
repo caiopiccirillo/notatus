@@ -103,6 +103,18 @@ folder. A failed save or autosave raises an
 error notification that stays until dismissed, as well as the status message,
 and is retried after the next edit.
 
+### Projects without a folder
+
+A project that was never saved has no folder to autosave to, so the app keeps a
+copy in `notatus/unsaved/<project id>` in the user's config folder, written on
+the same schedule. Saving the project to a folder or choosing "Don't save"
+deletes the copy. When the app starts and finds one, from a session that
+crashed or lost power, it offers to restore or delete it. Closing the offer
+keeps the copy for the next start. A restored project still counts as unsaved.
+
+A lock file beside each copy, held while a window has the project, keeps other
+windows from offering it.
+
 ### When the files changed on disk
 
 The app saves with `save_if_unchanged()`. When `git pull`, `dvc checkout`, or a

@@ -290,14 +290,14 @@ pub(super) fn reload_project(
 }
 
 /// A project read from disk.
-struct LoadedProject {
-    dataset: Dataset,
+pub(super) struct LoadedProject {
+    pub(super) dataset: Dataset,
     stamp: ProjectStamp,
     /// What to tell the person when some of it could not be used.
     notice: Option<String>,
 }
 
-fn load_project(folder: &Path) -> Result<LoadedProject, String> {
+pub(super) fn load_project(folder: &Path) -> Result<LoadedProject, String> {
     let (dataset, report) = LocalProjectStore::new(folder)
         .load_dataset_with_report()
         .map_err(|error| error.to_string())?;
@@ -385,6 +385,7 @@ async fn save_current_project_to_path(
                 notatus.autosave.reset();
                 notatus.autosave.stamp = Some(stamp);
                 notatus.state.mark_revision_saved(revision);
+                notatus.unsaved.settle();
                 notatus.remember_project(&path);
                 notatus.project_location = ProjectLocation::local(path);
                 notatus.status_message = Some("Saved project".to_string());
@@ -415,24 +416,10 @@ fn apply_project_load_result(
             Ok((state, loaded.stamp, loaded.notice))
         });
         match result {
-            Ok((mut state, stamp, notice)) => {
-                state.set_tool(AnnotationTool::DrawBox);
-                let project = state.dataset().manifest.project.id;
-                if notatus.state.dataset().manifest.project.id != project {
-                    // Its results have nowhere to go.
-                    notatus.model_run = Default::default();
-                }
-                notatus.state = state;
-                notatus.settle_disk_changes(cx);
-                notatus.autosave.reset();
+            Ok((state, stamp, notice)) => {
+                notatus.replace_project(state, ProjectLocation::local(&folder), cx);
                 notatus.autosave.stamp = Some(stamp);
                 notatus.remember_project(&folder);
-                notatus.project_location = ProjectLocation::local(folder);
-                notatus.left_dock = LeftDock::Media;
-                notatus.right_dock = RightDock::Annotations;
-                notatus.tools.change_media();
-                notatus.move_polygon_tool();
-                notatus.canvas_image_layout.borrow_mut().take();
                 notatus.status_message = Some(match &notice {
                     Some(notice) => format!("{success_message}; {notice}"),
                     None => success_message,
@@ -453,6 +440,31 @@ fn apply_project_load_result(
 }
 
 impl NotatusWindow {
+    /// Shows `state`, found at `location`, in place of the open project.
+    pub(super) fn replace_project(
+        &mut self,
+        mut state: UiState,
+        location: ProjectLocation,
+        cx: &mut Context<Self>,
+    ) {
+        state.set_tool(AnnotationTool::DrawBox);
+        let project = state.dataset().manifest.project.id;
+        if self.state.dataset().manifest.project.id != project {
+            // Its results have nowhere to go.
+            self.model_run = Default::default();
+        }
+        self.unsaved.settle();
+        self.state = state;
+        self.settle_disk_changes(cx);
+        self.autosave.reset();
+        self.project_location = location;
+        self.left_dock = LeftDock::Media;
+        self.right_dock = RightDock::Annotations;
+        self.tools.change_media();
+        self.move_polygon_tool();
+        self.canvas_image_layout.borrow_mut().take();
+    }
+
     /// Starts over with opening `folder`, because this project was edited
     /// while the other one loaded. What was edited is kept first.
     fn load_again(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {

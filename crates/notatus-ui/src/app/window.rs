@@ -12,6 +12,7 @@ use crate::app::preferences::UserPreferences;
 use crate::app::project_session::ProjectLocation;
 use crate::app::runner_settings::RunnerSettings;
 use crate::app::tools::ToolInteractionState;
+use crate::app::unsaved_projects::UnsavedProjects;
 use crate::app::view_options::CanvasViewOptions;
 use crate::app::{DEFAULT_LABEL_COLOR, SharedImageLayout};
 use crate::{AnnotationTool, UiMutationError, UiState};
@@ -64,6 +65,7 @@ pub(super) struct NotatusWindow {
     pub(super) focus_handle: FocusHandle,
     pub(super) command_state: Entity<CommandState>,
     pub(super) autosave: AutosaveState,
+    pub(super) unsaved: UnsavedProjects,
     pub(super) window_handle: AnyWindowHandle,
     pub(super) model_run: ModelRunState,
     pub(super) runner_settings: RunnerSettings,
@@ -191,6 +193,7 @@ impl NotatusWindow {
             focus_handle,
             command_state,
             autosave: AutosaveState::new(),
+            unsaved: UnsavedProjects::for_user(),
             window_handle: window.window_handle(),
             model_run: Default::default(),
             runner_settings: RunnerSettings::for_user(),

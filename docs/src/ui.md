@@ -75,6 +75,8 @@ the top of the file:
   opening projects
 - `disk_changes.rs`: asking which version to keep when the project files changed
   on disk
+- `unsaved_projects.rs`: copies of projects without a folder, and offering them
+  after a crash
 - `leaving.rs`: keeping the work before the window closes or another project
   replaces this one
 - `media_import.rs`: importing files and folders

@@ -15,6 +15,7 @@ use gpui::prelude::*;
 use gpui::{AnyWindowHandle, HeadlessAppContext, Pixels, px, size};
 use gpui_component::{Root, Theme, ThemeMode, WindowExt as _};
 use notatus_core::{AnnotationGeometry, AnnotationRecord, BoundingBox};
+use notatus_storage::{LocalProjectStore, ProjectStore as _};
 use std::env;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -263,6 +264,28 @@ fn screenshots() {
             notatus.settle_disk_changes(cx);
             notatus.status_message = None;
         });
+    })
+    .unwrap();
+
+    // A project an earlier session never saved.
+    let unsaved = tempfile::tempdir().unwrap();
+    let mut leftover = notatus_core::Dataset::new("Parking lot");
+    leftover.add_label("Car");
+    LocalProjectStore::new(unsaved.path().join("leftover"))
+        .save_dataset(&leftover)
+        .unwrap();
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |notatus, cx| {
+            notatus.unsaved.root = Some(unsaved.path().to_path_buf());
+            notatus.offer_leftover_project(cx);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+    capture(&mut cx, window, &out_dir.join("unsaved-work-dark.png"));
+    cx.update_window(window, |_, window, cx| {
+        window.clear_notifications(cx);
+        view.update(cx, |notatus, _| notatus.unsaved.root = None);
     })
     .unwrap();
 
