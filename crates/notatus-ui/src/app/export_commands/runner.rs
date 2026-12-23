@@ -243,7 +243,7 @@ fn run_export(
     let mut annotation_count = 0;
     let mut classification_count = 0;
 
-    let mut skipped_polygons = 0;
+    let mut polygons_as_boxes = 0;
     if request.options.yolo {
         let summary = notatus_export::yolo::write_detection_export_with_progress(
             &request.dataset,
@@ -253,7 +253,7 @@ fn run_export(
         )
         .map_err(|error| error.to_string())?;
         formats.push("YOLO");
-        skipped_polygons = summary.skipped_polygons;
+        polygons_as_boxes = summary.polygons_as_boxes;
         annotation_count = annotation_count.max(summary.annotation_count);
     }
 
@@ -287,10 +287,10 @@ fn run_export(
         plural(classification_count),
         formats.join(" and ")
     );
-    if skipped_polygons > 0 {
+    if polygons_as_boxes > 0 {
         summary.push_str(&format!(
-            "; YOLO detection left out {skipped_polygons} polygon{}",
-            plural(skipped_polygons)
+            "; YOLO holds {polygons_as_boxes} polygon{} as boxes",
+            plural(polygons_as_boxes)
         ));
     }
     if left_out > 0 {

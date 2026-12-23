@@ -491,3 +491,46 @@ fn yolo_export_refuses_media_that_is_not_an_image() {
     );
     assert_eq!(std::fs::read_dir(output.path()).unwrap().count(), 0);
 }
+
+/// Two images, three labels, and both kinds of shape, so that a mixed-up
+/// class, image, or shape shows.
+fn street_dataset() -> Dataset {
+    let mut dataset = Dataset::new("street");
+    let [car, person, road] = ["car", "person", "road"].map(|name| dataset.add_label(name));
+    let [first, second] =
+        [("a.jpg", 200, 100), ("b.jpg", 400, 400)].map(|(name, width, height)| {
+            let location = AssetLocation::local(name);
+            dataset.add_asset(AssetRecord::new_image(location, width, height).unwrap())
+        });
+    let bbox = |x, y, width, height| {
+        AnnotationGeometry::Bbox(BoundingBox::from_xywh(x, y, width, height).unwrap())
+    };
+    let triangle = [(100.0, 0.0), (300.0, 0.0), (200.0, 200.0)];
+    let triangle = triangle.map(|(x, y)| Point::new(x, y).unwrap());
+    let triangle = AnnotationGeometry::Polygon(Polygon::new(triangle.to_vec()).unwrap());
+    for (asset, label, geometry) in [
+        (first, person, bbox(75.0, 30.0, 50.0, 40.0)),
+        (first, car, bbox(0.0, 0.0, 20.0, 10.0)),
+        (second, road, triangle),
+    ] {
+        dataset.add_annotation(AnnotationRecord::new_human(asset, label, geometry, None));
+    }
+    dataset
+}
+
+#[test]
+fn yolo_writes_a_polygon_as_the_box_around_it() {
+    let filter = AnnotationFilter::ready_for_training(ReviewPolicy::default());
+
+    let files = yolo::export_detection(&street_dataset(), &filter).unwrap();
+
+    let contents: Vec<_> = files.iter().map(|file| file.contents.as_str()).collect();
+    assert_eq!(
+        contents,
+        [
+            "1 0.500000 0.500000 0.250000 0.400000\n0 0.050000 0.050000 0.100000 0.100000",
+            // Left out, the image would say there is no road in it.
+            "2 0.500000 0.250000 0.500000 0.500000",
+        ]
+    );
+}
