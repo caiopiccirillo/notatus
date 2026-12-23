@@ -110,8 +110,12 @@ pub(in crate::app) struct PanState {
 pub(in crate::app) struct ToolInteractionState {
     pub(in crate::app) draw_box: Option<DrawingState>,
     pub(in crate::app) draw_polygon: Option<PolygonDrawingState>,
+    /// The last click closed a polygon on its first point.
+    pub(in crate::app) polygon_closed_by_click: bool,
     pub(in crate::app) bbox_edit: Option<super::BboxEditState>,
     pub(in crate::app) pan: Option<PanState>,
+    /// Space is down, so the left button pans instead of using the tool.
+    pub(in crate::app) space_held: bool,
     pub(in crate::app) viewport: CanvasViewport,
     /// Pointer position in image space, tracked for the crosshair.
     pub(in crate::app) pointer_image_pos: Option<(f64, f64)>,

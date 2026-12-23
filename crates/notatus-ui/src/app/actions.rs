@@ -7,7 +7,9 @@ use crate::app::window::NotatusWindow;
 use crate::app::{export_commands, media_import, new_label, project_commands};
 use crate::{AnnotationTool, Direction};
 use gpui::prelude::*;
-use gpui::{Action, App, Context, KeyBinding, KeyBindingContextPredicate, Window, actions};
+use gpui::{
+    Action, App, Context, KeyBinding, KeyBindingContextPredicate, KeyUpEvent, Window, actions,
+};
 use notatus_core::{AssetId, LabelId, ReviewState};
 use std::rc::Rc;
 
@@ -37,6 +39,8 @@ actions!(
         SelectTool,
         BoxTool,
         PolygonTool,
+        /// Close the polygon being drawn.
+        FinishPolygon,
         NextMedia,
         PreviousMedia,
         NextPendingMedia,
@@ -46,6 +50,8 @@ actions!(
         PreviousAnnotation,
         DeleteSelection,
         Cancel,
+        /// Pan with the left button until the key is released.
+        HoldToPan,
         FitCanvas,
         /// Show one image pixel per screen pixel.
         ActualPixels,
@@ -131,7 +137,9 @@ pub(super) fn bind_keys(cx: &mut App) {
         binding(cx, "shift-tab", PreviousAnnotation, canvas),
         binding(cx, "backspace", DeleteSelection, canvas),
         binding(cx, "delete", DeleteSelection, canvas),
+        binding(cx, "enter", FinishPolygon, canvas),
         binding(cx, "escape", Cancel, canvas),
+        binding(cx, "space", HoldToPan, canvas),
         binding(cx, "f", FitCanvas, canvas),
         binding(cx, "secondary-0", FitCanvas, global),
         binding(cx, "secondary-1", ActualPixels, global),
@@ -314,6 +322,24 @@ impl NotatusWindow {
             }))
             .on_action(cx.listener(|this, _: &Cancel, _, cx| {
                 this.cancel(cx);
+            }))
+            .on_action(cx.listener(|this, _: &FinishPolygon, window, cx| {
+                if this.tools.draw_polygon.is_some() {
+                    this.finish_polygon(window, cx);
+                } else {
+                    // Enter presses the focused button, if there is one.
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &HoldToPan, _, cx| {
+                this.hold_space(cx);
+                // Space also presses the focused button, if there is one.
+                cx.propagate();
+            }))
+            .on_key_up(cx.listener(|this, event: &KeyUpEvent, _, cx| {
+                if event.keystroke.key == "space" {
+                    this.release_space(cx);
+                }
             }))
             .on_action(cx.listener(|this, _: &FitCanvas, _, cx| {
                 this.fit_canvas_to_view(cx);

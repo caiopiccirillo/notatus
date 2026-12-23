@@ -151,7 +151,8 @@ update the window through a weak handle and gpui panics on a nested update.
 
 Import images (Ctrl+I) picks image files. Import folder (Ctrl+Shift+I) searches
 the chosen folders recursively for JPEG, PNG, BMP, GIF, WebP, and TIFF files,
-skipping hidden files and folders and not entering symlinked folders. Both read
+skipping hidden files and folders and not entering symlinked folders. Files and
+folders dropped anywhere on the window are imported the same way. All read
 image sizes off the UI thread, recording the size after EXIF orientation so
 rotated phone photos match what the canvas shows. Files already in the project
 are skipped and reported in the status message.
@@ -193,12 +194,15 @@ live in the app layer, and completed changes go through `UiState`.
 
 - Box (B) draws on empty space and moves or resizes existing boxes; Alt always
   draws. Drags shorter than four screen pixels are treated as clicks.
-- Polygon (P) adds a point per click and closes the shape on double-click.
+- Polygon (P) adds a point per click. Enter, a click on the first point, or a
+  double-click closes the shape; Backspace takes back the last point.
 - Select (V) selects, moves, and resizes without drawing, and pans on empty
   space.
+- Dragging with the middle button, or with Space held, pans in every tool.
 - The scroll wheel zooms around the pointer, up to 32 times the fit-to-view
   size; F or a double-click fits the image again, and Ctrl+1 shows one image
-  pixel per screen pixel, which the status bar calls 100%.
+  pixel per screen pixel, which the status bar calls 100%. A fitted image stays
+  clear of the toolbar.
 
 Every drag also ends when the button is released outside the canvas, so a box
 dragged past the edge is created at the edge and a move stays one undo step.

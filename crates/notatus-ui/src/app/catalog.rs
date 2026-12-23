@@ -134,6 +134,7 @@ pub(super) const GROUPS: &[Group] = &[
             command("Redo", Lucide::Redo2, &Redo).needs(Needs::RedoStep),
             SEPARATOR,
             command("Delete selection", Lucide::Trash, &DeleteSelection).needs(Needs::Selection),
+            command("Finish polygon", Lucide::Pentagon, &FinishPolygon),
             command("Cancel drawing", Lucide::X, &Cancel),
             SEPARATOR,
             command("New label", Lucide::Plus, &NewLabel),

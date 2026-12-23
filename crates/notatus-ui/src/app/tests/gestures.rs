@@ -3,8 +3,11 @@
 use super::support::open_test_window;
 use crate::AnnotationTool;
 use crate::app::window::NotatusWindow;
-use gpui::{Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, px};
-use notatus_core::BoundingBox;
+use gpui::{
+    KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, Pixels,
+    TestAppContext, VisualTestContext, px,
+};
+use notatus_core::{AnnotationGeometry, BoundingBox};
 
 struct Canvas {
     cx: VisualTestContext,
@@ -216,4 +219,135 @@ fn zoom_is_measured_against_the_image_pixels(cx: &mut TestAppContext) {
 
     assert!((pixels_per_image_pixel(&mut canvas) - 1.0).abs() < 0.001);
     assert_eq!(percent(&mut canvas), Some(100));
+}
+
+impl Canvas {
+    fn click(&mut self, at: (f64, f64)) {
+        let at = self.screen(at);
+        self.cx.simulate_mouse_move(at, None, Modifiers::none());
+        self.cx.simulate_click(at, Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    /// Points in each polygon.
+    fn polygons(&mut self) -> Vec<usize> {
+        self.view.update(&mut self.cx, |notatus, _| {
+            notatus
+                .state
+                .dataset()
+                .annotations
+                .iter()
+                .filter_map(|annotation| match &annotation.geometry {
+                    AnnotationGeometry::Polygon(polygon) => Some(polygon.points.len()),
+                    _ => None,
+                })
+                .collect()
+        })
+    }
+
+    fn is_drawing_polygon(&mut self) -> bool {
+        self.view.update(&mut self.cx, |notatus, _| {
+            notatus.tools.draw_polygon.is_some()
+        })
+    }
+
+    fn pan(&mut self) -> (f32, f32) {
+        self.view.update(&mut self.cx, |notatus, _| {
+            (notatus.tools.viewport.pan_x, notatus.tools.viewport.pan_y)
+        })
+    }
+}
+
+#[gpui::test]
+fn enter_closes_a_polygon(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawPolygon);
+    canvas.click((20.0, 20.0));
+    canvas.click((60.0, 20.0));
+
+    canvas.cx.simulate_keystrokes("enter");
+    assert!(
+        canvas.is_drawing_polygon(),
+        "two points are not a shape yet"
+    );
+
+    canvas.click((60.0, 60.0));
+    canvas.cx.simulate_keystrokes("enter");
+
+    assert_eq!(canvas.polygons(), [3]);
+    assert!(!canvas.is_drawing_polygon());
+}
+
+#[gpui::test]
+fn clicking_the_first_point_closes_a_polygon(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawPolygon);
+    canvas.view.update(&mut canvas.cx, |notatus, _| {
+        notatus.tools.viewport.zoom = 0.9;
+    });
+    canvas.click((20.0, 20.0));
+    canvas.click((60.0, 20.0));
+    canvas.click((60.0, 60.0));
+    canvas.click((20.2, 20.2));
+
+    assert_eq!(canvas.polygons(), [3], "the closing click adds no point");
+
+    // The rest of a double-click there must not fit the image.
+    let first = canvas.screen((20.0, 20.0));
+    canvas.cx.simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position: first,
+        modifiers: Modifiers::none(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    canvas.view.update(&mut canvas.cx, |notatus, _| {
+        assert_eq!(notatus.tools.viewport.zoom, 0.9);
+    });
+}
+
+#[gpui::test]
+fn holding_space_drags_the_view_instead_of_drawing(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let space = Keystroke::parse("space").unwrap();
+    canvas.cx.simulate_event(KeyDownEvent {
+        keystroke: space.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    let start = canvas.screen((50.0, 50.0));
+    let end = start + gpui::point(px(-30.0), px(12.0));
+
+    let (left, none) = (MouseButton::Left, Modifiers::none());
+    canvas.cx.simulate_mouse_move(start, None, none);
+    canvas.cx.simulate_mouse_down(start, left, none);
+    canvas.cx.simulate_mouse_move(end, left, none);
+    canvas.cx.simulate_mouse_up(end, left, none);
+    canvas.cx.run_until_parked();
+    assert!(canvas.boxes().is_empty());
+
+    // Released: the same drag draws again.
+    let held = canvas.pan();
+    canvas.cx.simulate_event(KeyUpEvent { keystroke: space });
+    let inside = canvas.screen((70.0, 70.0));
+    canvas.drag_and_release(MouseButton::Left, (40.0, 40.0), (70.0, 70.0), inside);
+    assert_eq!(canvas.boxes().len(), 1);
+    assert_eq!(held, (-30.0, 12.0));
+    assert_eq!(canvas.pan(), held);
+}
+
+#[gpui::test]
+fn a_fitted_image_stays_clear_of_the_toolbar(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    canvas.view.update(&mut canvas.cx, |notatus, cx| {
+        let tall = notatus
+            .state
+            .add_local_image_asset("/tmp/notatus-tall.png", 300, 400)
+            .unwrap();
+        notatus.state.select_asset(tall).unwrap();
+        cx.notify();
+    });
+    canvas.cx.run_until_parked();
+
+    let toolbar = canvas.cx.debug_bounds("canvas-toolbar").unwrap();
+    let corner = canvas.screen((0.0, 0.0));
+    assert!(corner.y >= toolbar.bottom(), "{corner:?} {toolbar:?}");
 }
