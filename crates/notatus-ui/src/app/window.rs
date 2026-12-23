@@ -1,6 +1,6 @@
 use crate::app::autosave::AutosaveState;
 use crate::app::catalog::CommandStatus;
-use crate::app::export_commands::ExportOptions;
+use crate::app::export_commands::{ExportJob, ExportOptions};
 use crate::app::helpers::hex_color;
 use crate::app::label_picker::LabelPickerState;
 use crate::app::left_dock::MediaListState;
@@ -54,6 +54,7 @@ pub(super) struct NotatusWindow {
     pub(super) hovered_annotation: Option<AnnotationId>,
     pub(super) canvas_cursor: Option<CursorStyle>,
     pub(super) export: ExportOptions,
+    pub(super) export_job: Option<ExportJob>,
     pub(super) canvas_image_layout: SharedImageLayout,
     pub(super) focus_handle: FocusHandle,
     pub(super) command_state: Entity<CommandState>,
@@ -167,6 +168,7 @@ impl NotatusWindow {
             hovered_annotation: None,
             canvas_cursor: None,
             export: Default::default(),
+            export_job: None,
             canvas_image_layout: Rc::new(RefCell::new(None)),
             focus_handle,
             command_state,

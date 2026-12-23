@@ -4,8 +4,8 @@ use gpui::{App, FontWeight, IntoElement, Window, div, px, rgb};
 use gpui_component::description_list::DescriptionList;
 use gpui_component::{ActiveTheme as _, Sizable as _};
 use notatus_core::{
-    AnnotationGeometry, AnnotationRecord, AnnotationSource, AssetKind, AssetRecord, Dataset,
-    DatasetSplit, LabelId, ReviewState,
+    AnnotationGeometry, AnnotationRecord, AnnotationSource, AssetKind, AssetRecord, DatasetSplit,
+    LabelId, ReviewState,
 };
 use std::path::Path;
 
@@ -211,15 +211,6 @@ pub(super) fn media_count_label(count: usize) -> String {
 
 pub(super) fn annotation_count_label(count: usize) -> String {
     format!("{count} annotation{}", plural(count))
-}
-
-pub(super) fn exportable_annotation_count(dataset: &Dataset) -> usize {
-    let filter = notatus_export::AnnotationFilter::ready_for_training();
-    dataset
-        .annotations
-        .iter()
-        .filter(|annotation| filter.accepts(annotation))
-        .count()
 }
 
 pub(super) fn label_count_label(count: usize) -> String {

@@ -1,9 +1,9 @@
 use super::options::ExportFormat;
-use crate::app::helpers::exportable_annotation_count;
 use crate::app::window::{LeftDock, NotatusWindow};
 use gpui::{App, Context, Window};
 use gpui_component::WindowExt as _;
 use gpui_component::notification::Notification;
+use notatus_export::{AnnotationFilter, ExportCounts};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::app) enum ExportWorkflowIssue {
@@ -40,7 +40,7 @@ impl ExportWorkflowIssue {
             Self::Media => "Import media before exporting annotations.",
             Self::FinishedMedia => {
                 "No media is marked done. Mark finished media with M or Done & next, \
-                 or turn off \"Finished media only\" in the export dialog."
+                 or turn off \"Only media marked done\" in the export dialog."
             }
             Self::Annotations => "Create exportable annotations before exporting.",
             Self::Format => "Select at least one export format.",
@@ -60,22 +60,15 @@ impl ExportWorkflowIssue {
 
 impl NotatusWindow {
     pub(in crate::app) fn export_workflow_issue(&self) -> Option<ExportWorkflowIssue> {
-        if self.state.dataset().labels.is_empty() {
+        let dataset = self.state.dataset();
+        let everything = ExportCounts::of(dataset, &AnnotationFilter::ready_for_training(), false);
+        if dataset.labels.is_empty() {
             Some(ExportWorkflowIssue::Labels)
-        } else if self.state.dataset().assets.is_empty() {
+        } else if dataset.assets.is_empty() {
             Some(ExportWorkflowIssue::Media)
-        } else if exportable_annotation_count(self.state.dataset()) == 0
-            && exportable_classification_count(self.state.dataset()) == 0
-        {
+        } else if everything.annotations == 0 && everything.image_labels == 0 {
             Some(ExportWorkflowIssue::Annotations)
-        } else if self.export.finished_only
-            && !self
-                .state
-                .dataset()
-                .assets
-                .iter()
-                .any(|asset| asset.status == notatus_core::AssetStatus::Done)
-        {
+        } else if self.export.finished_only && self.state.index().done_media == 0 {
             Some(ExportWorkflowIssue::FinishedMedia)
         } else if !self.export.has_format() {
             Some(ExportWorkflowIssue::Format)
@@ -114,15 +107,6 @@ impl NotatusWindow {
         self.status_message = None;
         cx.notify();
     }
-}
-
-fn exportable_classification_count(dataset: &notatus_core::Dataset) -> usize {
-    let filter = notatus_export::AnnotationFilter::ready_for_training();
-    dataset
-        .classifications
-        .iter()
-        .filter(|classification| filter.accepts_classification(classification))
-        .count()
 }
 
 pub(super) fn push_export_workflow_notification(

@@ -84,6 +84,11 @@ impl ExportOptions {
         true
     }
 
+    /// Whether a format that holds boxes or polygons is on.
+    pub(in crate::app) fn has_object_format(self) -> bool {
+        self.yolo || self.coco
+    }
+
     /// "YOLO, COCO, and Classification", or the formats that are on.
     pub(in crate::app) fn formats_label(self) -> String {
         let formats: Vec<_> = ExportFormat::ALL

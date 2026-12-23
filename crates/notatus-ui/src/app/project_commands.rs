@@ -1,38 +1,15 @@
 use crate::app::helpers::plural;
+use crate::app::leaving::Leave;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::{LeftDock, NotatusWindow, RightDock};
 use crate::{AnnotationTool, UiState};
-use gpui::prelude::*;
 use gpui::{App, PathPromptOptions, SharedString, Window};
 use gpui_component::WindowExt as _;
-use gpui_component::dialog::DialogButtonProps;
 use gpui_component::notification::Notification;
 use notatus_core::Dataset;
 use notatus_storage::{LocalProjectStore, MANIFEST_FILE, ProjectStore as _};
 use std::env;
 use std::path::{Path, PathBuf};
-
-#[derive(Clone, Copy)]
-enum ProjectPickerAction {
-    New,
-    Open,
-}
-
-pub(super) fn new_project(
-    view: gpui::WeakEntity<NotatusWindow>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    run_or_confirm_discard(view, window, cx, ProjectPickerAction::New);
-}
-
-pub(super) fn open_project(
-    view: gpui::WeakEntity<NotatusWindow>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    run_or_confirm_discard(view, window, cx, ProjectPickerAction::Open);
-}
 
 /// Saves to the project folder through the autosave pipeline, so it never
 /// writes at the same time as an autosave. Projects without a folder ask
@@ -60,6 +37,17 @@ pub(super) fn save_project_as(
     window: &mut Window,
     cx: &mut App,
 ) {
+    save_project_then(view, None, window, cx);
+}
+
+/// Asks for a folder and saves the project there, then goes on to `leave`.
+/// Cancelling the picker or a failed save stays in the project.
+pub(super) fn save_project_then(
+    view: gpui::WeakEntity<NotatusWindow>,
+    leave: Option<Leave>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let suggested_name = view
         .update(cx, |notatus, _| {
             suggested_project_folder(&notatus.state.dataset().manifest.project.name)
@@ -70,7 +58,7 @@ pub(super) fn save_project_as(
 
     window
         .spawn(cx, async move |window| match path.await {
-            Ok(Ok(Some(path))) => save_current_project_to_path(view, path, window).await,
+            Ok(Ok(Some(path))) => save_current_project_to_path(view, path, leave, window).await,
             Ok(Ok(None)) => {
                 let _ = view.update_in(window, |notatus, _, cx| {
                     notatus.status_message = Some("Save cancelled".to_string());
@@ -93,52 +81,7 @@ pub(super) fn save_project_as(
         .detach();
 }
 
-fn run_or_confirm_discard(
-    view: gpui::WeakEntity<NotatusWindow>,
-    window: &mut Window,
-    cx: &mut App,
-    action: ProjectPickerAction,
-) {
-    let dirty = view
-        .update(cx, |notatus, _| notatus.state.is_dirty())
-        .unwrap_or(false);
-
-    if !dirty {
-        start_project_picker(view, window, cx, action);
-        return;
-    }
-
-    window.open_alert_dialog(cx, move |dialog, _, _| {
-        let action_view = view.clone();
-        dialog
-            .confirm()
-            .title("Unsaved changes")
-            .child("Opening or creating another project will discard unsaved changes.")
-            .button_props(
-                DialogButtonProps::default()
-                    .ok_text("Discard changes")
-                    .cancel_text("Cancel"),
-            )
-            .on_ok(move |_, window, cx| {
-                start_project_picker(action_view.clone(), window, cx, action);
-                true
-            })
-    });
-}
-
-fn start_project_picker(
-    view: gpui::WeakEntity<NotatusWindow>,
-    window: &mut Window,
-    cx: &mut App,
-    action: ProjectPickerAction,
-) {
-    match action {
-        ProjectPickerAction::New => prompt_for_new_project(view, window, cx),
-        ProjectPickerAction::Open => prompt_for_open_project(view, window, cx),
-    }
-}
-
-fn prompt_for_new_project(
+pub(super) fn prompt_for_new_project(
     view: gpui::WeakEntity<NotatusWindow>,
     window: &mut Window,
     cx: &mut App,
@@ -188,7 +131,7 @@ fn prompt_for_new_project(
         .detach();
 }
 
-fn prompt_for_open_project(
+pub(super) fn prompt_for_open_project(
     view: gpui::WeakEntity<NotatusWindow>,
     window: &mut Window,
     cx: &mut App,
@@ -278,6 +221,7 @@ fn initialize_project_at(path: &Path) -> Result<Dataset, String> {
 async fn save_current_project_to_path(
     view: gpui::WeakEntity<NotatusWindow>,
     path: PathBuf,
+    leave: Option<Leave>,
     window: &mut gpui::AsyncWindowContext,
 ) {
     let Ok((dataset, revision, conflict)) = view.update_in(window, |notatus, _, _| {
@@ -302,7 +246,7 @@ async fn save_current_project_to_path(
         .await
         .map_err(|error| error.to_string());
 
-    let _ = view.update_in(window, |notatus, _, cx| {
+    let _ = view.update_in(window, |notatus, window, cx| {
         match result {
             Ok(()) => {
                 // A save still running for the old folder must not mark
@@ -311,6 +255,9 @@ async fn save_current_project_to_path(
                 notatus.state.mark_revision_saved(revision);
                 notatus.project_location = ProjectLocation::local(path);
                 notatus.status_message = Some("Saved project".to_string());
+                if let Some(leave) = leave {
+                    notatus.leave(leave, window, cx);
+                }
             }
             Err(error) => notatus.report_failure("Save failed", error, cx),
         }

@@ -1007,12 +1007,15 @@ fn the_index_follows_edits_undo_and_the_review_filter() {
         .set_annotation_review_state(c, ReviewState::Accepted)
         .unwrap();
     state.set_asset_status(second, AssetStatus::Done).unwrap();
+    state.toggle_image_classification(second, person).unwrap();
 
     let index = state.index();
     assert_eq!(index.annotation_count(first), 2);
     assert_eq!(index.annotation_count(second), 1);
     assert_eq!(index.draft_count(first), 2);
     assert_eq!(index.label_annotation_count(car), 2);
+    assert_eq!(index.label_classification_count(car), 0);
+    assert_eq!(index.label_classification_count(person), 1);
     assert_eq!(index.done_media, 1);
     assert_eq!(index.drafts, 2);
     assert_eq!(index.review_queue, 2);

@@ -8,6 +8,7 @@
 //! ```
 
 use crate::UiState;
+use crate::app::leaving::Leave;
 use crate::app::window::{LeftDock, NotatusWindow, RightDock};
 use crate::app::{LABEL_COLORS, export_commands};
 use gpui::prelude::*;
@@ -249,6 +250,13 @@ fn screenshots() {
     })
     .unwrap();
     capture(&mut cx, window, &out_dir.join("export-dark.png"));
+
+    cx.update_window(window, |_, window, cx| {
+        window.close_all_dialogs(cx);
+        view.update(cx, |notatus, cx| notatus.leave(Leave::Close, window, cx));
+    })
+    .unwrap();
+    capture(&mut cx, window, &out_dir.join("leaving-dark.png"));
 
     cx.update_window(window, |_, window, cx| {
         window.close_all_dialogs(cx);

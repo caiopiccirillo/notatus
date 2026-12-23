@@ -211,6 +211,29 @@ fn writes_a_trainable_yolo_dataset() {
 }
 
 #[test]
+fn yolo_export_reports_each_copied_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let dataset = dataset_with_image_files(
+        dir.path(),
+        &[
+            ("a.png", DatasetSplit::Train),
+            ("b.png", DatasetSplit::Validation),
+        ],
+    );
+    let mut reported = Vec::new();
+
+    yolo::write_detection_export_with_progress(
+        &dataset,
+        &AnnotationFilter::default(),
+        dir.path().join("yolo"),
+        |copied| reported.push(copied),
+    )
+    .unwrap();
+
+    assert_eq!(reported, [1, 2]);
+}
+
+#[test]
 fn yolo_export_without_validation_media_validates_on_train() {
     let media = tempfile::tempdir().unwrap();
     let dataset = dataset_with_image_files(media.path(), &[("a.jpg", DatasetSplit::Unassigned)]);

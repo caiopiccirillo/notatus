@@ -1,6 +1,7 @@
 use crate::app::actions::{
     self, DoneAndNext, FitCanvas, NextMedia, PreviousMedia, StopModelRun, ToggleMediaDone,
 };
+use crate::app::export_commands::ExportProgress;
 use crate::app::helpers::plural;
 use crate::app::model_run::ModelProgress;
 use crate::app::window::NotatusWindow;
@@ -33,6 +34,9 @@ impl NotatusWindow {
         });
         let right = side()
             .justify_end()
+            .when_some(self.export_progress(), |side, progress| {
+                side.child(export_progress(progress))
+            })
             .when_some(self.model_run.progress(), |side, progress| {
                 side.child(model_progress(progress))
             })
@@ -156,13 +160,34 @@ fn action_button<A: Action>(
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
 }
 
-/// How far a model run is, with a button to stop it.
-fn model_progress(progress: ModelProgress) -> impl IntoElement {
-    let fraction = if progress.total == 0 {
+/// How much of `total` is done, as a short bar.
+fn progress_bar(id: &'static str, done: usize, total: usize) -> Progress {
+    let fraction = if total == 0 {
         0.0
     } else {
-        progress.done as f32 / progress.total as f32
+        done as f32 / total as f32
     };
+    Progress::new(id).w(px(96.0)).value(fraction * 100.0)
+}
+
+/// How many of an export's images are copied.
+fn export_progress(progress: ExportProgress) -> impl IntoElement {
+    div()
+        .id("export-progress")
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(Icon::new(gpui_kit_assets::IconName::Download).xsmall())
+        .child(format!("Exporting {}/{}", progress.done, progress.total))
+        .child(progress_bar(
+            "export-progress-bar",
+            progress.done,
+            progress.total,
+        ))
+}
+
+/// How far a model run is, with a button to stop it.
+fn model_progress(progress: ModelProgress) -> impl IntoElement {
     div()
         .id("model-progress")
         .flex()
@@ -176,11 +201,11 @@ fn model_progress(progress: ModelProgress) -> impl IntoElement {
             progress.added,
             plural(progress.added)
         ))
-        .child(
-            Progress::new("model-progress-bar")
-                .w(px(96.0))
-                .value(fraction * 100.0),
-        )
+        .child(progress_bar(
+            "model-progress-bar",
+            progress.done,
+            progress.total,
+        ))
         .child(
             Button::new("model-stop")
                 .xsmall()

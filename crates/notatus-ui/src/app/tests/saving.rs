@@ -236,3 +236,88 @@ fn title_bar_close_button_closes_a_clean_window(cx: &mut TestAppContext) {
 
     assert!(cx.windows().is_empty());
 }
+
+#[gpui::test]
+fn opening_another_project_saves_this_one_first(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        notatus.project_location = ProjectLocation::local(dir.path());
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+
+    cx.simulate_keystrokes(window.into(), "secondary-o");
+    cx.run_until_parked();
+
+    assert!(
+        !has_dialog(window, cx),
+        "nothing to discard, so no question"
+    );
+    assert_eq!(saved_label_count(dir.path()), 1);
+    assert!(cx.did_prompt_for_paths());
+}
+
+#[gpui::test]
+fn a_failed_save_stops_creating_another_project(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let blocked = dir.path().join("not-a-folder");
+    std::fs::write(&blocked, "").unwrap();
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        notatus.project_location = ProjectLocation::local(blocked.join("project"));
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+
+    cx.simulate_keystrokes(window.into(), "secondary-n");
+    cx.run_until_parked();
+
+    assert!(has_dialog(window, cx));
+    assert!(!cx.did_prompt_for_new_path());
+    view.read_with(cx, |notatus, _| assert!(notatus.state.is_dirty()));
+}
+
+#[gpui::test]
+fn saving_from_the_unsaved_question_then_closes(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("kept");
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    VisualTestContext::from_window(window.into(), cx).simulate_close();
+    cx.run_until_parked();
+
+    // Enter takes the recommended answer, which keeps the work.
+    cx.simulate_keystrokes(window.into(), "enter");
+    cx.run_until_parked();
+    assert!(cx.did_prompt_for_new_path());
+    cx.simulate_new_path_selection(|_| Some(target.clone()));
+    cx.run_until_parked();
+
+    assert_eq!(saved_label_count(&target), 1);
+    assert!(cx.windows().is_empty(), "closes once saved");
+}
+
+#[gpui::test]
+fn cancelling_the_save_picker_keeps_the_project(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        notatus.state.add_label("Person");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    VisualTestContext::from_window(window.into(), cx).simulate_close();
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes(window.into(), "enter");
+    cx.run_until_parked();
+    cx.simulate_new_path_selection(|_| None);
+    cx.run_until_parked();
+
+    assert_eq!(cx.windows().len(), 1);
+    view.read_with(cx, |notatus, _| assert!(notatus.state.is_dirty()));
+}

@@ -7,8 +7,7 @@
 use super::options::{ExportFormat, ExportOptions};
 use super::runner::export_annotations;
 use crate::app::helpers::{
-    annotation_count_label, exportable_annotation_count, fact_list, label_count_label,
-    media_count_label, section_title, themed,
+    annotation_count_label, fact_list, label_count_label, media_count_label, section_title, themed,
 };
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
@@ -17,6 +16,7 @@ use gpui_component::WindowExt as _;
 use gpui_component::checkbox::Checkbox;
 use gpui_component::dialog::DialogButtonProps;
 use gpui_component::switch::Switch;
+use notatus_export::{AnnotationFilter, ExportCounts};
 
 pub(in crate::app) fn open_export_dialog(
     view: gpui::WeakEntity<NotatusWindow>,
@@ -53,31 +53,56 @@ pub(in crate::app) fn open_export_dialog(
 /// What the dialog shows, read from the window.
 struct ExportSummary {
     options: ExportOptions,
+    counts: ExportCounts,
+    /// All media in the project, exported or not.
     media: usize,
-    done: usize,
-    exportable_objects: usize,
-    image_labels: usize,
     labels: usize,
 }
 
 impl ExportSummary {
     fn of(notatus: &NotatusWindow) -> Self {
         let dataset = notatus.state.dataset();
+        let options = notatus.export;
         Self {
-            options: notatus.export,
+            options,
+            counts: ExportCounts::of(
+                dataset,
+                &AnnotationFilter::ready_for_training(),
+                options.finished_only,
+            ),
             media: dataset.assets.len(),
-            done: notatus.state.index().done_media,
-            exportable_objects: exportable_annotation_count(dataset),
-            image_labels: dataset.classifications.len(),
             labels: dataset.labels.len(),
         }
     }
 
-    fn media_label(&self) -> String {
-        if self.options.finished_only {
-            format!("{} done, of {}", self.done, media_count_label(self.media))
-        } else {
-            media_count_label(self.media)
+    /// What will be written, naming only what the chosen formats hold.
+    fn facts(&self) -> Vec<(&'static str, String)> {
+        let media = media_count_label(self.media);
+        let mut facts = vec![(
+            "Media",
+            if self.options.finished_only {
+                format!("{} done, of {media}", self.counts.media)
+            } else {
+                media
+            },
+        )];
+        if self.options.has_object_format() {
+            facts.push(("Objects", annotation_count_label(self.counts.annotations)));
+        }
+        if self.options.classifications {
+            facts.push(("Image labels", self.counts.image_labels.to_string()));
+        }
+        facts.push(("Labels", label_count_label(self.labels)));
+        facts.push(("Formats", self.options.formats_label()));
+        facts
+    }
+
+    /// What stays behind, so the counts above need no guessing.
+    fn left_out_message(&self) -> String {
+        match self.counts.unreviewed {
+            0 => "Rejected annotations are left out.".to_string(),
+            1 => "1 model suggestion nobody has reviewed is left out.".to_string(),
+            count => format!("{count} model suggestions nobody has reviewed are left out."),
         }
     }
 }
@@ -86,6 +111,7 @@ fn export_dialog_content(
     summary: &ExportSummary,
     view: gpui::WeakEntity<NotatusWindow>,
 ) -> impl IntoElement {
+    let left_out = summary.left_out_message();
     let formats = ExportFormat::ALL.into_iter().map(|format| {
         let view = view.clone();
         Checkbox::new(SharedString::from(format!("export-format-{format:?}")))
@@ -148,20 +174,80 @@ fn export_dialog_content(
                 .gap_2()
                 .child(section_title("Will export"))
                 .child(
-                    fact_list(120.0)
-                        .fact("Media", summary.media_label())
-                        .fact(
-                            "Objects",
-                            annotation_count_label(summary.exportable_objects),
-                        )
-                        .fact("Image labels", summary.image_labels.to_string())
-                        .fact("Labels", label_count_label(summary.labels))
-                        .fact("Formats", summary.options.formats_label()),
+                    summary
+                        .facts()
+                        .into_iter()
+                        .fold(fact_list(120.0), |list, (name, value)| {
+                            list.fact(name, value)
+                        }),
                 )
-                .child(themed(|theme| {
-                    div().text_xs().text_color(theme.muted_foreground).child(
-                        "Rejected annotations and unreviewed model suggestions are left out.",
-                    )
+                .child(themed(move |theme| {
+                    div()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(left_out)
                 })),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn summary(options: ExportOptions) -> ExportSummary {
+        ExportSummary {
+            options,
+            counts: ExportCounts {
+                media: 1,
+                annotations: 3,
+                image_labels: 2,
+                unreviewed: 4,
+            },
+            media: 5,
+            labels: 2,
+        }
+    }
+
+    #[test]
+    fn facts_describe_the_selected_media() {
+        assert_eq!(
+            summary(ExportOptions::default()).facts()[..3],
+            [
+                ("Media", "1 done, of 5 media".to_string()),
+                ("Objects", "3 annotations".to_string()),
+                ("Image labels", "2".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn facts_skip_what_the_formats_do_not_hold() {
+        let names = |options| -> Vec<_> {
+            summary(options)
+                .facts()
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect()
+        };
+
+        let boxes_only = ExportOptions {
+            classifications: false,
+            ..Default::default()
+        };
+        assert!(!names(boxes_only).contains(&"Image labels"));
+        let image_labels_only = ExportOptions {
+            yolo: false,
+            coco: false,
+            ..Default::default()
+        };
+        assert!(!names(image_labels_only).contains(&"Objects"));
+    }
+
+    #[test]
+    fn unreviewed_suggestions_are_counted() {
+        assert_eq!(
+            summary(ExportOptions::default()).left_out_message(),
+            "4 model suggestions nobody has reviewed are left out."
+        );
+    }
 }
