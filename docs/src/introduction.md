@@ -31,8 +31,8 @@ parallel representations.
 - Model pre-annotation through external runner processes, with suggestions
   kept apart until a person reviews them.
 - YOLO detection import and export (Ultralytics layout), COCO detection
-  export, and image classification export, leaving out unreviewed model
-  suggestions and, by default, unfinished media.
+  export, and image classification export, holding back media with unreviewed
+  model suggestions and, by default, unfinished media.
 
 ## Current Limitations
 

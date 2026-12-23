@@ -45,6 +45,11 @@ impl AnnotationFilter {
         self.accepts_record(&annotation.source, annotation.review_state, self.reviewed)
     }
 
+    /// Whether `annotation` is left out only until somebody reviews it.
+    pub fn awaits_review(&self, annotation: &AnnotationRecord) -> bool {
+        annotation.review_state == ReviewState::Draft && !self.accepts(annotation)
+    }
+
     pub fn accepts_classification(&self, classification: &ClassificationRecord) -> bool {
         // Image labels have no review step of their own, so a second check
         // would leave out the ones people add for good.

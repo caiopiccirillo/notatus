@@ -32,6 +32,17 @@ objects. Labels are kept whole so class indices match a full export.
 The desktop export dialog applies it through its "Only media marked done"
 switch, which is on by default.
 
+## Reviewed Media
+
+`reviewed_media(dataset, filter)` returns a copy without the media that hold
+annotations waiting for review, as the filter sees them. Exported without
+those annotations, such an image would tell a model that nothing is there.
+
+The desktop app writes the YOLO and COCO exports from it. The export dialog
+says how many media are held back, and when that is all of them, asks for a
+review instead. Image labels are exported from every chosen media, since each
+one stands on its own.
+
 ## YOLO Detection Export
 
 YOLO export produces one annotation file per asset:

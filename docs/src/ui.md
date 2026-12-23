@@ -259,7 +259,7 @@ says so, so moving on is a choice: N goes on to the next media with any.
 In teams where a second person checks the work, turn on "Second check" in the
 Details dock or Review → Second check for drawn shapes. Shapes people drew or
 imported then wait for review too, those already in the project included, and
-exports leave them out until someone accepts them. The choice is saved with the
+exports hold their media back until someone has reviewed them. The choice is saved with the
 project. Notatus does not know who is at the keyboard, so it cannot tell
 whether the reviewer is someone else.
 
