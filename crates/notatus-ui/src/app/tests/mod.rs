@@ -10,4 +10,5 @@ mod saving;
 mod screenshots;
 pub(super) mod support;
 mod switching;
+mod unsaved_projects;
 mod workflows;

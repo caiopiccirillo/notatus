@@ -125,7 +125,6 @@ impl NotatusWindow {
             return;
         }
         if !self.autosave.enabled
-            || self.project_location.path().is_none()
             || self.autosave.changed_on_disk
             || self.autosave.scheduled_revision == Some(self.state.revision())
         {
@@ -144,7 +143,9 @@ impl NotatusWindow {
             // The running save reschedules once it finishes.
             return;
         }
-        if self.state.is_dirty() && !self.autosave.changed_on_disk {
+        if self.state.is_dirty() && self.project_location.path().is_none() {
+            self.keep_unsaved_copy(cx);
+        } else if self.state.is_dirty() && !self.autosave.changed_on_disk {
             self.start_save(Overwrite::Own, cx);
         }
     }
@@ -288,6 +289,7 @@ impl NotatusWindow {
     /// [`Self::leave`] closes it once that is safe.
     pub(super) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.autosave.close_confirmed || !(self.has_pending_work() || self.is_exporting()) {
+            self.unsaved.settle();
             return true;
         }
         self.leave(Leave::Close, window, cx);
@@ -296,6 +298,7 @@ impl NotatusWindow {
 
     pub(super) fn close_window(&mut self, cx: &mut Context<Self>) {
         self.autosave.close_confirmed = true;
+        self.unsaved.settle();
         let handle = self.window_handle;
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, _| window.remove_window());

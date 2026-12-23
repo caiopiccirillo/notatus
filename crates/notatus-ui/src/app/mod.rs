@@ -38,6 +38,7 @@ mod shortcuts;
 mod status_bar;
 mod titlebar;
 mod tools;
+mod unsaved_projects;
 mod user_files;
 mod view_options;
 mod window;
@@ -99,6 +100,7 @@ pub fn launch_gpui() {
                         .detach();
                         let notatus = NotatusWindow::new(window, cx);
                         notatus.sync_theme(window, cx);
+                        notatus.offer_leftover_project(cx);
                         notatus
                     });
                     cx.new(|cx| Root::new(view, window, cx))
