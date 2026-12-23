@@ -235,21 +235,27 @@ impl ToolInteractionState {
         mode: super::BboxEditMode,
         start_bbox: BoundingBox,
         start_image_pos: (f64, f64),
+        drag_distance: f64,
     ) {
         self.bbox_edit = Some(super::BboxEditState::new(
             annotation_id,
             mode,
             start_bbox,
             start_image_pos,
+            drag_distance,
         ));
     }
 
+    /// The box as the pointer has dragged it, or `None` while the press is
+    /// still a click.
     pub(in crate::app) fn update_bbox_edit(
-        &self,
+        &mut self,
         image_pos: (f64, f64),
         asset: &AssetRecord,
     ) -> Option<(AnnotationId, BoundingBox)> {
-        let edit = self.bbox_edit?;
+        let edit = self.bbox_edit.as_mut()?;
+        edit.track(image_pos);
+        let edit = *edit;
         edit.updated_bbox(image_pos, asset)
             .map(|bbox| (edit.annotation_id, bbox))
     }
@@ -367,6 +373,7 @@ mod tests {
             crate::app::tools::BboxEditMode::Move,
             BoundingBox::from_xywh(10.0, 10.0, 20.0, 20.0).unwrap(),
             (15.0, 15.0),
+            1.0,
         );
         tools.begin_pan(gpui::point(px(10.0), px(20.0)));
         tools.viewport.zoom_by(2.0);
@@ -447,6 +454,7 @@ mod tests {
             crate::app::tools::BboxEditMode::Move,
             BoundingBox::from_xywh(0.0, 0.0, 10.0, 10.0).unwrap(),
             (5.0, 5.0),
+            1.0,
         );
         tools.begin_pan(gpui::point(px(0.0), px(0.0)));
 

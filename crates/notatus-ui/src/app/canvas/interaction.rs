@@ -232,13 +232,19 @@ fn finish_box_gesture(
     cx.notify();
 }
 
-/// Smallest box side, in screen pixels, that counts as a drag. Anything
-/// smaller is a click with a little hand movement, not a box.
-const MIN_BOX_SCREEN_PX: f64 = 4.0;
+/// How far the pointer goes, in screen pixels, before a press is a drag.
+/// Anything shorter is a click with a little hand movement: it draws no box
+/// and changes none.
+const DRAG_SCREEN_PX: f64 = 4.0;
 
-/// [`MIN_BOX_SCREEN_PX`] in image pixels at the current zoom, and never
-/// below one image pixel.
+/// The smallest box a drag draws, in image pixels at the current zoom, and
+/// never below one image pixel.
 fn min_box_extent(notatus: &NotatusWindow) -> f64 {
+    drag_distance(notatus).max(1.0)
+}
+
+/// [`DRAG_SCREEN_PX`] in image pixels at the current zoom.
+fn drag_distance(notatus: &NotatusWindow) -> f64 {
     let layout = *notatus.canvas_image_layout.borrow();
     layout
         .zip(notatus.selected_asset())
@@ -247,7 +253,7 @@ fn min_box_extent(notatus: &NotatusWindow) -> f64 {
             f64::from(asset.dimensions.width) / shown_width.max(1.0)
         })
         .map_or(1.0, |image_px_per_screen_px| {
-            (MIN_BOX_SCREEN_PX * image_px_per_screen_px).max(1.0)
+            DRAG_SCREEN_PX * image_px_per_screen_px
         })
 }
 
@@ -485,9 +491,10 @@ fn begin_annotation_edit(
     notatus.select_annotation(Some(annotation_id), cx);
     match bbox_for_annotation(annotations, annotation_id) {
         Some(bbox) => {
+            let distance = drag_distance(notatus);
             notatus
                 .tools
-                .begin_bbox_edit(annotation_id, mode, bbox, image_pos);
+                .begin_bbox_edit(annotation_id, mode, bbox, image_pos, distance);
             notatus.set_canvas_cursor(Some(cursor_for_edit_mode(mode)), cx);
         }
         // Polygons can be selected but not dragged yet.

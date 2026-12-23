@@ -26,6 +26,9 @@ pub(in crate::app) struct BboxEditState {
     mode: BboxEditMode,
     start_bbox: BoundingBox,
     start_image_pos: (f64, f64),
+    /// How far the pointer must go, in image pixels, to be dragging at all.
+    drag_distance: f64,
+    dragging: bool,
 }
 
 impl BboxEditState {
@@ -34,13 +37,24 @@ impl BboxEditState {
         mode: BboxEditMode,
         start_bbox: BoundingBox,
         start_image_pos: (f64, f64),
+        drag_distance: f64,
     ) -> Self {
         Self {
             annotation_id,
             mode,
             start_bbox,
             start_image_pos,
+            drag_distance,
+            dragging: false,
         }
+    }
+
+    /// Notes where the pointer is. A press that never goes far is a click,
+    /// which must not change the box; once it has, every move counts.
+    pub(in crate::app) fn track(&mut self, (x, y): (f64, f64)) {
+        let (start_x, start_y) = self.start_image_pos;
+        let moved = (x - start_x).abs().max((y - start_y).abs());
+        self.dragging |= moved >= self.drag_distance;
     }
 
     pub(in crate::app) fn updated_bbox(
@@ -48,6 +62,9 @@ impl BboxEditState {
         image_pos: (f64, f64),
         asset: &AssetRecord,
     ) -> Option<BoundingBox> {
+        if !self.dragging {
+            return None;
+        }
         match self.mode {
             BboxEditMode::Move => {
                 move_bbox(self.start_bbox, self.start_image_pos, image_pos, asset)

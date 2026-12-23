@@ -560,3 +560,25 @@ fn an_edge_grabbed_from_outside_reaches_the_image_border(cx: &mut TestAppContext
 
     canvas.assert_box((0.0, 1000.0, 2500.0, 1500.0), "left edge");
 }
+
+#[gpui::test]
+fn clicking_a_selected_box_does_not_change_it(cx: &mut TestAppContext) {
+    let start = (1000.0, 1000.0, 1500.0, 1500.0);
+    let mut canvas = Canvas::open_large_with_box(cx, start);
+    let before = canvas.boxes();
+    let revision = canvas
+        .view
+        .update(&mut canvas.cx, |notatus, _| notatus.state.revision());
+
+    // Just inside the left edge, on a corner, and in the middle, each with
+    // the wobble of a real click.
+    for at in [(1020.0, 1700.0), (1005.0, 1005.0), (1700.0, 1700.0)] {
+        canvas.drag_on_large(at, at);
+        canvas.drag_on_large(at, (at.0 + 8.0, at.1 + 8.0));
+    }
+
+    assert_eq!(canvas.boxes(), before);
+    canvas.view.update(&mut canvas.cx, |notatus, _| {
+        assert_eq!(notatus.state.revision(), revision, "nothing to undo");
+    });
+}
