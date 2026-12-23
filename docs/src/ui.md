@@ -220,7 +220,8 @@ live in the app layer, and completed changes go through `UiState`.
   when it is smaller than its resize handles.
 - Polygon (P) adds a point per click. Enter, a click on the first point, or a
   double-click closes the shape; Backspace and undo take back the last point,
-  and redo puts it back.
+  and redo puts it back. A polygon left half drawn for another tool or image
+  is kept until the project closes, and goes on when you come back to it.
 - Select (V) selects, moves, and resizes without drawing, and pans on empty
   space.
 - Dragging with the middle button, or with Space held, pans in every tool.

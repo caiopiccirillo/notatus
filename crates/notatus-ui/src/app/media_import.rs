@@ -49,6 +49,7 @@ impl NotatusWindow {
                 let _ = self.state.select_asset(first);
             }
             self.tools.change_media();
+            self.move_polygon_tool();
             self.canvas_image_layout.borrow_mut().take();
             self.left_dock = LeftDock::Media;
         }

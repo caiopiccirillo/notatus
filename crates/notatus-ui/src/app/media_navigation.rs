@@ -17,7 +17,9 @@ impl NotatusWindow {
                 self.tools.change_media();
                 self.canvas_image_layout.borrow_mut().take();
                 self.hovered_annotation = None;
-                self.status_message = None;
+                self.status_message = self
+                    .move_polygon_tool()
+                    .then(|| "Kept the unfinished polygon on the last image".to_string());
             }
             Err(error) => self.status_message = Some(error.to_string()),
         }
@@ -119,6 +121,7 @@ impl NotatusWindow {
             Ok(removed) => {
                 self.hovered_annotation = None;
                 self.tools.change_media();
+                self.move_polygon_tool();
                 self.status_message = Some(format!(
                     "Removed media, {} annotation{}, and {} classification{}",
                     removed.annotations,

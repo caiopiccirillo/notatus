@@ -678,3 +678,39 @@ fn fitting_the_view_keeps_the_polygon_being_drawn(cx: &mut TestAppContext) {
     canvas.press("enter");
     assert_eq!(canvas.polygons(), [3]);
 }
+
+#[gpui::test]
+fn changing_tools_keeps_the_polygon_being_drawn(cx: &mut TestAppContext) {
+    let mut canvas = open_with_half_a_polygon(cx);
+
+    canvas.press("b");
+    // Away from the polygon tool, undo is about the project again.
+    canvas.press("secondary-z");
+    assert!(canvas.boxes().is_empty());
+
+    canvas.press("p");
+    assert_eq!(canvas.points(), 3);
+}
+
+#[gpui::test]
+fn changing_images_keeps_the_polygon_being_drawn(cx: &mut TestAppContext) {
+    let mut canvas = open_with_half_a_polygon(cx);
+    canvas.view.update(&mut canvas.cx, |notatus, _| {
+        let first = notatus.state.selected_asset().unwrap();
+        notatus
+            .state
+            .add_local_image_asset("/tmp/notatus-second.png", 100, 100)
+            .unwrap();
+        notatus.state.select_asset(first).unwrap();
+    });
+
+    canvas.press("d");
+    assert_eq!(canvas.points(), 0, "it belongs to the first image");
+    canvas.click((30.0, 30.0));
+    assert_eq!(canvas.points(), 1);
+
+    canvas.press("a");
+    assert_eq!(canvas.points(), 3);
+    canvas.press("d");
+    assert_eq!(canvas.points(), 1);
+}

@@ -1,8 +1,8 @@
 //! Editing annotations and image labels: undo and redo, selection,
 //! relabeling, resizing, and deleting.
 
-use crate::Direction;
 use crate::app::window::NotatusWindow;
+use crate::{AnnotationTool, Direction};
 use gpui::Context;
 use notatus_core::{AnnotationId, AssetId, BoundingBox, ClassificationId, LabelId};
 
@@ -67,7 +67,16 @@ impl NotatusWindow {
         self.state.redo_description()
     }
 
+    /// Follows the active tool and media with the polygon being drawn, and
+    /// returns whether a half-drawn one was put aside.
+    pub(super) fn move_polygon_tool(&mut self) -> bool {
+        let on_polygons = self.state.active_tool() == AnnotationTool::DrawPolygon;
+        let media = self.state.selected_asset().filter(|_| on_polygons);
+        self.tools.move_polygon_tool(media)
+    }
+
     fn after_history_jump(&mut self, cx: &mut Context<Self>) {
+        self.move_polygon_tool();
         self.hovered_annotation = None;
         cx.notify();
     }

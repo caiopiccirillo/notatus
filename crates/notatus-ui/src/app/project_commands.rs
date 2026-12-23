@@ -402,6 +402,7 @@ fn apply_project_load_result(
                 notatus.left_dock = LeftDock::Media;
                 notatus.right_dock = RightDock::Annotations;
                 notatus.tools.change_media();
+                notatus.move_polygon_tool();
                 notatus.canvas_image_layout.borrow_mut().take();
                 notatus.status_message = Some(match &notice {
                     Some(notice) => format!("{success_message}; {notice}"),

@@ -31,7 +31,15 @@ impl NotatusWindow {
     pub(super) fn canvas_area(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let selected_asset = self.selected_asset();
         let drawing = self.tools.draw_box;
-        let polygon_drawing = self.tools.draw_polygon.clone();
+        let polygon_drawing = self
+            .tools
+            .draw_polygon
+            .as_ref()
+            .or_else(|| {
+                // Still in view while another tool is in use.
+                self.tools.kept_polygon(selected_asset?.id)
+            })
+            .cloned();
         let canvas_image_layout = self.canvas_image_layout.clone();
         let annotations: Vec<_> = selected_asset
             .map(|asset| self.state.annotations_on(asset.id))
