@@ -417,6 +417,11 @@ fn apply_project_load_result(
         match result {
             Ok((mut state, stamp, notice)) => {
                 state.set_tool(AnnotationTool::DrawBox);
+                let project = state.dataset().manifest.project.id;
+                if notatus.state.dataset().manifest.project.id != project {
+                    // Its results have nowhere to go.
+                    notatus.model_run = Default::default();
+                }
                 notatus.state = state;
                 notatus.settle_disk_changes(cx);
                 notatus.autosave.reset();

@@ -177,3 +177,19 @@ fn images_read_for_one_project_never_land_in_another(cx: &mut TestAppContext) {
         );
     });
 }
+
+#[gpui::test]
+fn a_model_run_ends_with_its_project(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mine, other) = (dir.path().join("mine"), dir.path().join("other"));
+    let (window, view) = open_beside_another(&mine, &other, cx);
+
+    open_and_meanwhile(window, &view, &other, cx, |notatus, _| {
+        notatus.model_run.pretend_running(1, 8, 3);
+    });
+
+    view.read_with(cx, |notatus, _| {
+        assert_eq!(project_name(notatus), "other");
+        assert!(!notatus.model_run.is_running());
+    });
+}
