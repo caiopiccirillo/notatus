@@ -466,6 +466,7 @@ mod tests {
         let report = notatus_storage::LoadReport {
             issues: (1..=5).map(|n| issue(&format!("problem {n}"))).collect(),
             recovery_dir: Some(PathBuf::from("/p/.notatus-recovery/x")),
+            ..Default::default()
         };
         let notice = load_report_notice(&report).unwrap();
 

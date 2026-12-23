@@ -6,7 +6,7 @@
 
 use crate::{
     ANNOTATIONS_FILE, ASSETS_FILE, CLASSIFICATIONS_FILE, LABELS_FILE, MANIFEST_FILE, PROJECT_FILES,
-    StorageError,
+    ProjectStamp, StorageError,
 };
 use notatus_core::{CURRENT_SCHEMA_VERSION, Dataset, ImageDimensions, ValidationError};
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,6 +27,8 @@ pub struct LoadReport {
     pub issues: Vec<LoadIssue>,
     /// Where the original files were copied, when there were issues.
     pub recovery_dir: Option<PathBuf>,
+    /// The project files as they were read, for saving over them safely.
+    pub stamp: ProjectStamp,
 }
 
 impl LoadReport {

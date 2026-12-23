@@ -83,6 +83,13 @@ classifications existed have no such file and load with none.
 4. Only when every file is written, renames each temporary file over its
    original, then syncs the folder so the renames survive a crash.
 
+`save_if_unchanged()` does the same, but first checks that the project files
+are still the ones the app last read or wrote, and otherwise fails with
+`ChangedOnDisk` and leaves them alone. A `ProjectStamp` remembers each file's
+size, modification time, and a hash of its contents. The hash is only read
+again when the size or time moved, so switching a Git branch and back is not a
+change. There is no lock file, since Git and DVC would not honor one.
+
 If anything fails before the renames, the temporary files are deleted and the
 previous save is left untouched. A crash between two renames can leave files
 from two consecutive saves side by side; the repairing load below handles the
