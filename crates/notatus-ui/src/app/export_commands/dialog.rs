@@ -132,14 +132,9 @@ impl ExportSummary {
         let mut left_out = Vec::new();
         if self.held_back() > 0 {
             left_out.push(format!(
-                "{} left out until {} on them {} reviewed.",
+                "Held back: {} with {} to review.",
                 media_count_label(self.held_back()),
                 annotation_count_label(self.counts.unreviewed),
-                if self.counts.unreviewed == 1 {
-                    "is"
-                } else {
-                    "are"
-                },
             ));
         }
         let labels = self.counts.unreviewed_image_labels;
@@ -299,7 +294,7 @@ mod tests {
     fn media_waiting_for_review_are_counted() {
         assert_eq!(
             summary(ExportOptions::default()).left_out_message(),
-            "3 media left out until 4 annotations on them are reviewed. \
+            "Held back: 3 media with 4 annotations to review. \
              1 image label waiting for review left out."
         );
         // Image labels stand on their own.
