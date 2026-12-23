@@ -7,7 +7,8 @@
 use super::options::{ExportFormat, ExportOptions};
 use super::runner::export_annotations;
 use crate::app::helpers::{
-    annotation_count_label, fact_list, label_count_label, media_count_label, section_title, themed,
+    annotation_count_label, fact_list, label_count_label, media_count_label, plural, section_title,
+    themed,
 };
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
@@ -96,12 +97,14 @@ impl ExportSummary {
     /// What will be written, naming only what the chosen formats hold.
     fn facts(&self) -> Vec<(&'static str, String)> {
         let media = media_count_label(self.media);
+        let exported = self.counts.media - self.held_back();
         let mut facts = vec![(
             "Media",
-            if self.options.finished_only {
-                format!("{} done, of {media}", self.counts.media)
-            } else {
-                media
+            match (self.options.finished_only, self.held_back()) {
+                (false, 0) => media,
+                (true, 0) => format!("{exported} done, of {media}"),
+                (false, _) => format!("{exported} reviewed, of {media}"),
+                (true, _) => format!("{exported} done and reviewed, of {media}"),
             },
         )];
         if self.options.has_object_format() {
@@ -115,13 +118,41 @@ impl ExportSummary {
         facts
     }
 
-    /// What stays behind, so the counts above need no guessing.
-    fn left_out_message(&self) -> String {
-        match self.counts.unreviewed {
-            0 => "Rejected annotations are left out.".to_string(),
-            1 => "1 annotation waiting for review is left out.".to_string(),
-            count => format!("{count} annotations waiting for review are left out."),
+    /// Media the chosen formats leave out until their annotations are
+    /// reviewed.
+    fn held_back(&self) -> usize {
+        match self.options.has_object_format() {
+            true => self.counts.held_back,
+            false => 0,
         }
+    }
+
+    /// What stays behind and why, so the counts above need no guessing.
+    fn left_out_message(&self) -> String {
+        let mut left_out = Vec::new();
+        if self.held_back() > 0 {
+            left_out.push(format!(
+                "{} left out until {} on them {} reviewed.",
+                media_count_label(self.held_back()),
+                annotation_count_label(self.counts.unreviewed),
+                if self.counts.unreviewed == 1 {
+                    "is"
+                } else {
+                    "are"
+                },
+            ));
+        }
+        let labels = self.counts.unreviewed_image_labels;
+        if labels > 0 && self.options.classifications {
+            left_out.push(format!(
+                "{labels} image label{} waiting for review left out.",
+                plural(labels)
+            ));
+        }
+        if left_out.is_empty() {
+            return "Rejected annotations are left out.".to_string();
+        }
+        left_out.join(" ")
     }
 }
 
@@ -217,10 +248,12 @@ mod tests {
         ExportSummary {
             options,
             counts: ExportCounts {
-                media: 1,
+                media: 4,
+                held_back: 3,
                 annotations: 3,
                 image_labels: 2,
                 unreviewed: 4,
+                unreviewed_image_labels: 1,
             },
             media: 5,
             labels: 2,
@@ -232,7 +265,7 @@ mod tests {
         assert_eq!(
             summary(ExportOptions::default()).facts()[..3],
             [
-                ("Media", "1 done, of 5 media".to_string()),
+                ("Media", "1 done and reviewed, of 5 media".to_string()),
                 ("Objects", "3 annotations".to_string()),
                 ("Image labels", "2".to_string()),
             ]
@@ -263,10 +296,23 @@ mod tests {
     }
 
     #[test]
-    fn annotations_waiting_for_review_are_counted() {
+    fn media_waiting_for_review_are_counted() {
         assert_eq!(
             summary(ExportOptions::default()).left_out_message(),
-            "4 annotations waiting for review are left out."
+            "3 media left out until 4 annotations on them are reviewed. \
+             1 image label waiting for review left out."
+        );
+        // Image labels stand on their own.
+        let image_labels_only = ExportOptions {
+            yolo: false,
+            coco: false,
+            ..Default::default()
+        };
+        let summary = summary(image_labels_only);
+        assert_eq!(summary.facts()[0].1, "4 done, of 5 media");
+        assert_eq!(
+            summary.left_out_message(),
+            "1 image label waiting for review left out."
         );
     }
 }

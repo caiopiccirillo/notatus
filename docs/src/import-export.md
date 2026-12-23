@@ -32,6 +32,17 @@ objects. Labels are kept whole so class indices match a full export.
 The desktop export dialog applies it through its "Only media marked done"
 switch, which is on by default.
 
+## Reviewed Media
+
+`reviewed_media(dataset, filter)` returns a copy without the media that hold
+annotations waiting for review, as the filter sees them. Exported without
+those annotations, such an image would tell a model that nothing is there.
+
+The desktop app writes the YOLO and COCO exports from it. The export dialog
+says how many media are held back, and when that is all of them, asks for a
+review instead. Image labels are exported from every chosen media, since each
+one stands on its own.
+
 ## YOLO Detection Export
 
 YOLO export produces one annotation file per asset:
@@ -53,8 +64,9 @@ class_index center_x center_y width height
 Coordinates are normalized to the image dimensions. The core schema stores
 pixel coordinates, so export performs the conversion at the boundary.
 
-Only bounding-box annotations are exported. Polygon annotations are left out
-of the YOLO detection export and counted in `YoloExportSummary::skipped_polygons`.
+The detection format holds only boxes, so a polygon is written as the box
+around it and counted in `YoloExportSummary::polygons_as_boxes`. Leaving it out
+would tell a model that nothing is there.
 
 The filesystem writer creates a dataset Ultralytics can train on directly
 (`yolo detect train data=yolo/data.yaml`):
@@ -138,7 +150,7 @@ Each exported annotation includes:
 - review state in attributes
 - confidence when present
 
-Only bounding-box annotations are exported by the current COCO adapter.
+Polygons are written as a `segmentation`, along with the box around them.
 
 The filesystem writer creates:
 

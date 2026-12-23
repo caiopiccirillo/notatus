@@ -110,7 +110,7 @@ impl NotatusWindow {
     }
 
     /// How many annotations on a media still wait for review, if any, to add
-    /// to a message: exports leave them out even from media marked done.
+    /// to a message: they hold even media marked done back from exports.
     fn still_to_review(&self, asset_id: AssetId) -> Option<String> {
         let count = self.state.index().to_review_count(asset_id);
         (count > 0).then(|| format!(", with {} still to review", annotation_count_label(count)))

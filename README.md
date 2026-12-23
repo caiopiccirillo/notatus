@@ -56,7 +56,8 @@ YOLO models. See `docs/src/inference.md`.
 
 Model predictions become draft annotations with model provenance and confidence.
 They are never silently treated as accepted ground truth: they show their
-confidence until reviewed, and exports leave out suggestions nobody reviewed.
+confidence until reviewed, and exports hold back images with suggestions nobody
+reviewed.
 
 ## Development
 

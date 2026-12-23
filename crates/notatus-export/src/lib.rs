@@ -13,7 +13,7 @@ pub mod yolo;
 
 pub use error::ExportError;
 pub use filter::AnnotationFilter;
-pub use selection::{ExportCounts, finished_media};
+pub use selection::{ExportCounts, finished_media, reviewed_media};
 
 #[cfg(test)]
 mod tests;

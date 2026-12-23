@@ -1,8 +1,8 @@
 //! Choosing which part of a dataset an export covers.
 
 use crate::AnnotationFilter;
-use notatus_core::{AssetStatus, Dataset, ReviewState};
-use std::collections::{BTreeSet, HashSet};
+use notatus_core::{AssetId, AssetRecord, AssetStatus, Dataset, ReviewState};
+use std::collections::HashSet;
 
 /// A copy of `dataset` with only the media marked done and the records on
 /// them.
@@ -11,32 +11,51 @@ use std::collections::{BTreeSet, HashSet};
 /// so exporting media nobody has finished teaches it to miss objects. Labels
 /// are kept whole, so class indices match an export of the full dataset.
 pub fn finished_media(dataset: &Dataset) -> Dataset {
-    let done: BTreeSet<_> = dataset
+    media_where(dataset, |asset| asset.status == AssetStatus::Done)
+}
+
+/// A copy of `dataset` without the media that hold annotations waiting for
+/// review, as `filter` sees them.
+///
+/// Such an image holds objects nobody has settled. Exported without them, it
+/// tells a model that nothing is there.
+pub fn reviewed_media(dataset: &Dataset, filter: &AnnotationFilter) -> Dataset {
+    let waiting = media_awaiting_review(dataset, filter);
+    media_where(dataset, |asset| !waiting.contains(&asset.id))
+}
+
+fn media_awaiting_review(dataset: &Dataset, filter: &AnnotationFilter) -> HashSet<AssetId> {
+    dataset
+        .annotations
+        .iter()
+        .filter(|annotation| filter.awaits_review(annotation))
+        .map(|annotation| annotation.asset_id)
+        .collect()
+}
+
+fn media_where(dataset: &Dataset, keep: impl Fn(&AssetRecord) -> bool) -> Dataset {
+    let assets: Vec<_> = dataset
         .assets
         .iter()
-        .filter(|asset| asset.status == AssetStatus::Done)
-        .map(|asset| asset.id)
+        .filter(|asset| keep(asset))
+        .cloned()
         .collect();
+    let kept: HashSet<_> = assets.iter().map(|asset| asset.id).collect();
 
     Dataset {
         manifest: dataset.manifest.clone(),
         labels: dataset.labels.clone(),
-        assets: dataset
-            .assets
-            .iter()
-            .filter(|asset| done.contains(&asset.id))
-            .cloned()
-            .collect(),
+        assets,
         annotations: dataset
             .annotations
             .iter()
-            .filter(|annotation| done.contains(&annotation.asset_id))
+            .filter(|annotation| kept.contains(&annotation.asset_id))
             .cloned()
             .collect(),
         classifications: dataset
             .classifications
             .iter()
-            .filter(|classification| done.contains(&classification.asset_id))
+            .filter(|classification| kept.contains(&classification.asset_id))
             .cloned()
             .collect(),
     }
@@ -45,11 +64,17 @@ pub fn finished_media(dataset: &Dataset) -> Dataset {
 /// What an export would write, counted without copying the dataset.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ExportCounts {
+    /// The media chosen, before any is held back.
     pub media: usize,
+    /// Media the object formats leave out, as [`reviewed_media`] does.
+    pub held_back: usize,
+    /// Annotations on the media that are not held back.
     pub annotations: usize,
     pub image_labels: usize,
-    /// Records left out because they still wait for review.
+    /// Annotations waiting for review, which hold their media back.
     pub unreviewed: usize,
+    /// Image labels left out because they still wait for review.
+    pub unreviewed_image_labels: usize,
 }
 
 impl ExportCounts {
@@ -62,18 +87,20 @@ impl ExportCounts {
             .filter(|asset| !finished_only || asset.status == AssetStatus::Done)
             .map(|asset| asset.id)
             .collect();
+        let waiting = media_awaiting_review(dataset, filter);
         let mut counts = Self {
             media: media.len(),
+            held_back: media.intersection(&waiting).count(),
             ..Self::default()
         };
         for annotation in &dataset.annotations {
             if !media.contains(&annotation.asset_id) {
                 continue;
             }
-            if filter.accepts(annotation) {
-                counts.annotations += 1;
-            } else if annotation.review_state == ReviewState::Draft {
+            if filter.awaits_review(annotation) {
                 counts.unreviewed += 1;
+            } else if filter.accepts(annotation) && !waiting.contains(&annotation.asset_id) {
+                counts.annotations += 1;
             }
         }
         for classification in &dataset.classifications {
@@ -83,7 +110,7 @@ impl ExportCounts {
             if filter.accepts_classification(classification) {
                 counts.image_labels += 1;
             } else if classification.review_state == ReviewState::Draft {
-                counts.unreviewed += 1;
+                counts.unreviewed_image_labels += 1;
             }
         }
         counts
@@ -94,8 +121,8 @@ impl ExportCounts {
 mod tests {
     use super::*;
     use notatus_core::{
-        AnnotationGeometry, AnnotationRecord, AnnotationSource, AssetLocation, AssetRecord,
-        BoundingBox, ClassificationRecord, ModelProvenance, ReviewPolicy,
+        AnnotationGeometry, AnnotationRecord, AssetLocation, BoundingBox, ClassificationRecord,
+        ModelProvenance, ReviewPolicy,
     };
 
     #[test]
@@ -130,43 +157,66 @@ mod tests {
         assert!(selected.validate().is_ok());
     }
 
-    #[test]
-    fn counts_cover_only_the_media_that_is_exported() {
+    /// Media `a` with a drawn box and a rejected suggestion, `b` with a drawn
+    /// box and a suggestion nobody reviewed. Both are done and labelled.
+    fn partly_reviewed() -> Dataset {
         let mut dataset = Dataset::new("demo");
         let car = dataset.add_label("car");
         let bbox = AnnotationGeometry::Bbox(BoundingBox::from_xywh(1.0, 1.0, 2.0, 2.0).unwrap());
-        for status in [AssetStatus::Done, AssetStatus::Pending] {
-            let mut asset = AssetRecord::new_image(AssetLocation::local("a.jpg"), 10, 10).unwrap();
-            asset.status = status;
+        let model = ModelProvenance {
+            name: "detector".to_string(),
+            version: None,
+            invocation_id: None,
+            metadata: Default::default(),
+        };
+        for (name, state) in [("a", ReviewState::Rejected), ("b", ReviewState::Draft)] {
+            let mut asset = AssetRecord::new_image(AssetLocation::local(name), 10, 10).unwrap();
+            asset.status = AssetStatus::Done;
             let asset = dataset.add_asset(asset);
             dataset.add_classification(ClassificationRecord::new_human(asset, car, None));
-            let drawn = AnnotationRecord::new_human(asset, car, bbox.clone(), None);
-            let mut suggested = drawn.clone();
-            suggested.id = notatus_core::AnnotationId::new();
-            suggested.source = AnnotationSource::Model(ModelProvenance {
-                name: "detector".to_string(),
-                version: None,
-                invocation_id: None,
-                metadata: Default::default(),
-            });
-            let mut rejected = suggested.clone();
-            rejected.id = notatus_core::AnnotationId::new();
-            rejected.review_state = ReviewState::Rejected;
-            for annotation in [drawn, suggested, rejected] {
-                dataset.add_annotation(annotation);
-            }
+            dataset.add_annotation(AnnotationRecord::new_human(asset, car, bbox.clone(), None));
+            let mut suggested =
+                AnnotationRecord::new_model(asset, car, bbox.clone(), model.clone(), None);
+            suggested.review_state = state;
+            dataset.add_annotation(suggested);
         }
+        dataset
+    }
+
+    #[test]
+    fn media_with_unreviewed_suggestions_are_held_back() {
+        let dataset = partly_reviewed();
         let filter = AnnotationFilter::ready_for_training(ReviewPolicy::ModelSuggestions);
 
+        let reviewed = reviewed_media(&dataset, &filter);
+
+        assert_eq!(reviewed.assets, dataset.assets[..1]);
+        assert_eq!(reviewed.annotations, dataset.annotations[..2]);
         assert_eq!(
             ExportCounts::of(&dataset, &filter, true),
             ExportCounts {
-                media: 1,
+                media: 2,
+                held_back: 1,
                 annotations: 1,
-                image_labels: 1,
+                // Image labels stand on their own.
+                image_labels: 2,
                 unreviewed: 1,
+                unreviewed_image_labels: 0,
             }
         );
-        assert_eq!(ExportCounts::of(&dataset, &filter, false).annotations, 2);
+    }
+
+    #[test]
+    fn counts_cover_only_the_media_that_is_exported() {
+        let mut dataset = partly_reviewed();
+        dataset.assets[1].status = AssetStatus::Pending;
+        let filter = AnnotationFilter::ready_for_training(ReviewPolicy::ModelSuggestions);
+
+        let finished = ExportCounts::of(&dataset, &filter, true);
+
+        assert_eq!((finished.media, finished.held_back), (1, 0));
+        assert_eq!((finished.annotations, finished.image_labels), (1, 1));
+        assert_eq!(finished.unreviewed, 0);
+        assert_eq!(ExportCounts::of(&dataset, &filter, false).held_back, 1);
     }
 }

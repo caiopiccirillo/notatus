@@ -22,7 +22,7 @@ impl ExportFormat {
     /// What the format holds, for the export dialog.
     pub(in crate::app) fn description(self) -> &'static str {
         match self {
-            Self::Yolo => "Boxes, in the Ultralytics folder layout",
+            Self::Yolo => "Boxes, also around polygons, in the Ultralytics layout",
             Self::Coco => "Boxes and polygons, as one JSON file",
             Self::Classification => "Image labels, one folder per label",
         }

@@ -6,6 +6,7 @@ use gpui::{App, Context, PathPromptOptions, SharedString, Task, Window};
 use gpui_component::WindowExt as _;
 use gpui_component::notification::Notification;
 use notatus_core::Dataset;
+use notatus_export::AnnotationFilter;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -123,7 +124,7 @@ impl NotatusWindow {
             return cx.notify();
         }
         let request = ExportRequest::new(self.state.dataset(), self.export);
-        let total = request.dataset.assets.len();
+        let total = request.objects.assets.len();
         let copied = Arc::new(AtomicUsize::new(0));
         let export = cx.background_executor().spawn({
             let copied = copied.clone();
@@ -180,6 +181,10 @@ impl NotatusWindow {
 /// The part of a dataset to export, and how.
 struct ExportRequest {
     dataset: Dataset,
+    /// The dataset for the object formats, without the media whose
+    /// annotations still wait for review.
+    objects: Dataset,
+    filter: AnnotationFilter,
     options: ExportOptions,
     /// Media left out for not being done.
     left_out: usize,
@@ -192,7 +197,10 @@ impl ExportRequest {
         } else {
             dataset.clone()
         };
+        let filter = AnnotationFilter::ready_for_training(dataset.manifest.review);
         Self {
+            objects: notatus_export::reviewed_media(&selected, &filter),
+            filter,
             left_out: dataset.assets.len() - selected.assets.len(),
             dataset: selected,
             options,
@@ -237,30 +245,29 @@ fn run_export(
     on_image: impl FnMut(usize),
 ) -> Result<String, String> {
     let left_out = request.left_out;
-    let filter =
-        notatus_export::AnnotationFilter::ready_for_training(request.dataset.manifest.review);
+    let held_back = request.dataset.assets.len() - request.objects.assets.len();
     let mut formats = Vec::new();
     let mut annotation_count = 0;
     let mut classification_count = 0;
 
-    let mut skipped_polygons = 0;
+    let mut polygons_as_boxes = 0;
     if request.options.yolo {
         let summary = notatus_export::yolo::write_detection_export_with_progress(
-            &request.dataset,
-            &filter,
+            &request.objects,
+            &request.filter,
             output_dir.join("yolo"),
             on_image,
         )
         .map_err(|error| error.to_string())?;
         formats.push("YOLO");
-        skipped_polygons = summary.skipped_polygons;
+        polygons_as_boxes = summary.polygons_as_boxes;
         annotation_count = annotation_count.max(summary.annotation_count);
     }
 
     if request.options.coco {
         let summary = notatus_export::coco::write_detection_export(
-            &request.dataset,
-            &filter,
+            &request.objects,
+            &request.filter,
             output_dir.join("coco"),
         )
         .map_err(|error| error.to_string())?;
@@ -271,7 +278,7 @@ fn run_export(
     if request.options.classifications {
         let summary = notatus_export::classification::write_classification_export(
             &request.dataset,
-            &filter,
+            &request.filter,
             output_dir.join("classification"),
         )
         .map_err(|error| error.to_string())?;
@@ -287,11 +294,14 @@ fn run_export(
         plural(classification_count),
         formats.join(" and ")
     );
-    if skipped_polygons > 0 {
+    if polygons_as_boxes > 0 {
         summary.push_str(&format!(
-            "; YOLO detection left out {skipped_polygons} polygon{}",
-            plural(skipped_polygons)
+            "; YOLO holds {polygons_as_boxes} polygon{} as boxes",
+            plural(polygons_as_boxes)
         ));
+    }
+    if held_back > 0 && request.options.has_object_format() {
+        summary.push_str(&format!("; left out {held_back} media still to review"));
     }
     if left_out > 0 {
         summary.push_str(&format!(
@@ -306,7 +316,9 @@ fn run_export(
 mod tests {
     use super::*;
     use notatus_core::{AnnotationGeometry, AssetStatus};
-    use notatus_core::{AnnotationRecord, AssetLocation, AssetRecord, BoundingBox};
+    use notatus_core::{
+        AnnotationRecord, AssetLocation, AssetRecord, BoundingBox, ClassificationRecord,
+    };
 
     fn two_media_dataset() -> Dataset {
         let mut dataset = Dataset::new("demo");
@@ -366,5 +378,38 @@ mod tests {
 
         assert_eq!(exported_images(output.path()), 2);
         assert!(!summary.contains("left out"));
+    }
+
+    #[test]
+    fn media_with_unreviewed_suggestions_stay_out_of_the_object_formats() {
+        let output = tempfile::tempdir().unwrap();
+        let mut dataset = two_media_dataset();
+        let (asset, label) = (dataset.assets[1].id, dataset.labels[0].id);
+        let geometry = dataset.annotations[1].geometry.clone();
+        let model = notatus_core::ModelProvenance {
+            name: "detector".to_string(),
+            version: None,
+            invocation_id: None,
+            metadata: Default::default(),
+        };
+        dataset.add_annotation(AnnotationRecord::new_model(
+            asset, label, geometry, model, None,
+        ));
+        dataset.add_classification(ClassificationRecord::new_human(asset, label, None));
+        let options = ExportOptions {
+            yolo: false,
+            finished_only: false,
+            ..Default::default()
+        };
+
+        let request = ExportRequest::new(&dataset, options);
+        let summary = run_export(request, output.path(), |_| {}).unwrap();
+
+        assert_eq!(exported_images(output.path()), 1);
+        assert_eq!(
+            summary,
+            "Exported 1 object annotation and 1 image label as COCO and Classification; \
+             left out 1 media still to review"
+        );
     }
 }

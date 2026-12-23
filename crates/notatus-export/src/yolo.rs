@@ -25,8 +25,8 @@ pub struct YoloExportSummary {
     pub class_count: usize,
     pub annotation_file_count: usize,
     pub annotation_count: usize,
-    /// Polygons have no place in a detection export and are left out.
-    pub skipped_polygons: usize,
+    /// Polygons written as the box around them, as detection holds no others.
+    pub polygons_as_boxes: usize,
 }
 
 #[tracing::instrument(level = "debug", skip_all, fields(
@@ -50,8 +50,10 @@ pub fn export_detection(
             .filter(|annotation| annotation.asset_id == asset.id)
             .filter(|annotation| filter.accepts(annotation))
         {
-            let Some(bbox) = annotation.geometry.as_bbox() else {
-                continue;
+            // Left out, a polygon would be an object the image denies.
+            let bbox = match &annotation.geometry {
+                AnnotationGeometry::Bbox(bbox) => *bbox,
+                AnnotationGeometry::Polygon(polygon) => polygon.bounding_box()?,
             };
             let class_index =
                 class_map
@@ -162,7 +164,7 @@ pub fn write_detection_export_with_progress(
     )?;
     staging.replace(output_dir)?;
 
-    let skipped_polygons = dataset
+    let polygons_as_boxes = dataset
         .annotations
         .iter()
         .filter(|annotation| filter.accepts(annotation))
@@ -172,14 +174,14 @@ pub fn write_detection_export_with_progress(
         class_count: dataset.labels.len(),
         annotation_file_count: files.len(),
         annotation_count,
-        skipped_polygons,
+        polygons_as_boxes,
     };
 
     tracing::info!(
         class_count = summary.class_count,
         file_count = summary.annotation_file_count,
         annotation_count = summary.annotation_count,
-        skipped_polygons = summary.skipped_polygons,
+        polygons_as_boxes = summary.polygons_as_boxes,
         "YOLO detection export written"
     );
     Ok(summary)

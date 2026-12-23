@@ -1,11 +1,12 @@
 //! Exporting through the window.
 
 use super::support::{open_test_window, press_keys};
+use crate::app::export_commands::ExportWorkflowIssue;
 use crate::app::window::NotatusWindow;
 use gpui::{AppContext as _, Entity, TestAppContext, WindowHandle};
 use gpui_component::Root;
 use gpui_component::WindowExt as _;
-use notatus_core::{AssetStatus, BoundingBox};
+use notatus_core::{AssetStatus, BoundingBox, ReviewPolicy};
 use std::path::Path;
 
 /// Media marked done with one box, so the project is ready to export.
@@ -213,4 +214,20 @@ fn escape_closes_the_export_dialog_without_exporting(cx: &mut TestAppContext) {
         .unwrap();
     assert!(!asked);
     assert!(!cx.did_prompt_for_paths());
+}
+
+#[gpui::test]
+fn exporting_asks_for_review_when_every_image_waits_for_it(cx: &mut TestAppContext) {
+    let (_, view) = open_test_window(cx);
+    view.update(cx, |notatus, _| {
+        seed_finished_media(notatus);
+        assert_eq!(notatus.export_workflow_issue(), None);
+
+        // Drawn shapes now wait for a second look.
+        notatus.state.set_review_policy(ReviewPolicy::Everything);
+        assert_eq!(
+            notatus.export_workflow_issue(),
+            Some(ExportWorkflowIssue::Review)
+        );
+    });
 }
