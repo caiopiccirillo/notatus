@@ -1,11 +1,12 @@
-//! Canvas gestures that end with the button released off the canvas.
+//! Drawing, panning, and zooming on the canvas with the mouse, keyboard, and
+//! trackpad.
 
 use super::support::open_test_window;
 use crate::AnnotationTool;
 use crate::app::window::NotatusWindow;
 use gpui::{
-    KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, Pixels,
-    TestAppContext, VisualTestContext, px,
+    KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, PinchEvent,
+    Pixels, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, VisualTestContext, px,
 };
 use notatus_core::{AnnotationGeometry, BoundingBox};
 
@@ -350,4 +351,87 @@ fn a_fitted_image_stays_clear_of_the_toolbar(cx: &mut TestAppContext) {
     let toolbar = canvas.cx.debug_bounds("canvas-toolbar").unwrap();
     let corner = canvas.screen((0.0, 0.0));
     assert!(corner.y >= toolbar.bottom(), "{corner:?} {toolbar:?}");
+}
+
+impl Canvas {
+    fn scroll(&mut self, at: gpui::Point<Pixels>, delta: ScrollDelta, modifiers: Modifiers) {
+        self.cx.simulate_event(ScrollEvent {
+            position: at,
+            delta,
+            modifiers,
+            ..Default::default()
+        });
+        self.cx.run_until_parked();
+    }
+
+    fn zoom(&mut self) -> f32 {
+        self.view
+            .update(&mut self.cx, |notatus, _| notatus.tools.viewport.zoom)
+    }
+
+    /// Whether the image pixel `at` is still where it was, at `before`.
+    fn stayed(&mut self, at: (f64, f64), before: gpui::Point<Pixels>) -> bool {
+        (self.screen(at) - before).magnitude() < 0.5
+    }
+}
+
+#[gpui::test]
+fn scrolling_the_wheel_up_zooms_in_on_the_pointer(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let pointer = canvas.screen((30.0, 70.0));
+    let wheel = |lines| ScrollDelta::Lines(gpui::point(0.0, lines));
+
+    canvas.scroll(pointer, wheel(3.0), Modifiers::none());
+    assert!(canvas.zoom() > 1.0, "{}", canvas.zoom());
+    assert!(canvas.stayed((30.0, 70.0), pointer));
+
+    canvas.scroll(pointer, wheel(-3.0), Modifiers::none());
+    assert!((canvas.zoom() - 1.0).abs() < 0.001);
+}
+
+#[gpui::test]
+fn two_fingers_on_a_trackpad_pan(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let pointer = canvas.screen((30.0, 70.0));
+    let fingers = ScrollDelta::Pixels(gpui::point(px(-12.0), px(25.0)));
+
+    canvas.scroll(pointer, fingers, Modifiers::none());
+    assert_eq!(canvas.pan(), (-12.0, 25.0));
+    assert_eq!(canvas.zoom(), 1.0);
+
+    // With Ctrl (Cmd on macOS) they zoom instead.
+    let under_pointer = (30.0, 70.0);
+    let before = canvas.screen(under_pointer);
+    let secondary = canvas.cx.update(|_, cx| Modifiers::secondary_key(cx));
+    canvas.scroll(before, fingers, secondary);
+    assert!(canvas.zoom() > 1.0);
+    assert!(canvas.stayed(under_pointer, before));
+}
+
+#[gpui::test]
+fn pinching_scales_the_image_with_the_fingers(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let position = canvas.screen((30.0, 70.0));
+    // Fingers spread to three times their distance, then back to half of it.
+    // Each event carries the change in scale since the one before.
+    for gesture in [[0.5, 0.5, 1.0], [-0.1, -0.2, -0.2]] {
+        let before = canvas.zoom();
+        let total: f32 = 1.0 + gesture.iter().sum::<f32>();
+        for (phase, delta) in std::iter::once((TouchPhase::Started, 0.0))
+            .chain(gesture.map(|delta| (TouchPhase::Moved, delta)))
+            .chain(std::iter::once((TouchPhase::Ended, 0.0)))
+        {
+            canvas.cx.simulate_event(PinchEvent {
+                position,
+                delta,
+                modifiers: Modifiers::none(),
+                phase,
+            });
+        }
+        canvas.cx.run_until_parked();
+
+        let scaled = canvas.zoom() / before;
+        assert!((scaled - total).abs() < 0.001, "{scaled} for {total}");
+        assert!(canvas.stayed((30.0, 70.0), position));
+    }
 }

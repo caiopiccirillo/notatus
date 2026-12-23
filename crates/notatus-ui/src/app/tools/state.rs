@@ -117,6 +117,8 @@ pub(in crate::app) struct ToolInteractionState {
     /// Space is down, so the left button pans instead of using the tool.
     pub(in crate::app) space_held: bool,
     pub(in crate::app) viewport: CanvasViewport,
+    /// How far the current pinch has scaled the image.
+    pub(in crate::app) pinch_scale: Option<f32>,
     /// Pointer position in image space, tracked for the crosshair.
     pub(in crate::app) pointer_image_pos: Option<(f64, f64)>,
 }

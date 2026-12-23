@@ -218,18 +218,11 @@ impl NotatusWindow {
         cx.notify();
     }
 
+    /// Zooms around the middle of the canvas.
     pub(super) fn zoom_canvas(&mut self, factor: f32, cx: &mut Context<Self>) {
         let layout = *self.canvas_image_layout.borrow();
-        match layout {
-            Some(layout) => {
-                let center = layout.fit_bounds.center();
-                self.tools
-                    .viewport
-                    .zoom_at(center, layout.fit_bounds, factor);
-            }
-            None => self.tools.viewport.zoom_by(factor),
-        }
-        cx.notify();
+        let center = layout.map(|layout| layout.fit_bounds.center());
+        self.zoom_canvas_at(center.unwrap_or_default(), factor, cx);
     }
 
     /// Shows one image pixel per screen pixel, around the canvas center.
