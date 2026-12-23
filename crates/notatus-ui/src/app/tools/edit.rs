@@ -52,13 +52,37 @@ impl BboxEditState {
             BboxEditMode::Move => {
                 move_bbox(self.start_bbox, self.start_image_pos, image_pos, asset)
             }
-            BboxEditMode::Resize(handle) => resize_bbox(self.start_bbox, handle, image_pos, asset),
+            BboxEditMode::Resize(handle) => {
+                // The edge keeps its distance from the pointer, which rarely
+                // presses exactly on it.
+                let (edge_x, edge_y) = grabbed_point(self.start_bbox, handle);
+                let target = (
+                    edge_x + image_pos.0 - self.start_image_pos.0,
+                    edge_y + image_pos.1 - self.start_image_pos.1,
+                );
+                resize_bbox(self.start_bbox, handle, target, asset)
+            }
         }
     }
 
     pub(in crate::app) fn cursor_style(self) -> gpui::CursorStyle {
         cursor_for_edit_mode(self.mode)
     }
+}
+
+/// The corner a handle drags. A side handle uses only the coordinate of its
+/// own side.
+fn grabbed_point(bbox: BoundingBox, handle: ResizeHandle) -> (f64, f64) {
+    use ResizeHandle::{BottomLeft, Left, Top, TopLeft, TopRight};
+    let x = match handle {
+        TopLeft | Left | BottomLeft => bbox.x,
+        _ => bbox.max_x(),
+    };
+    let y = match handle {
+        TopLeft | Top | TopRight => bbox.y,
+        _ => bbox.max_y(),
+    };
+    (x, y)
 }
 
 pub(in crate::app) fn cursor_for_edit_mode(mode: BboxEditMode) -> gpui::CursorStyle {

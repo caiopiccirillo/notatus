@@ -57,18 +57,30 @@ pub(super) fn screen_to_image(
     screen_pos: Point<Pixels>,
     asset: &AssetRecord,
 ) -> (f64, f64) {
+    clamp_to_image(screen_to_image_plane(img_bounds, screen_pos, asset), asset)
+}
+
+pub(super) fn clamp_to_image((x, y): (f64, f64), asset: &AssetRecord) -> (f64, f64) {
+    (
+        x.clamp(0.0, asset.dimensions.width as f64),
+        y.clamp(0.0, asset.dimensions.height as f64),
+    )
+}
+
+/// Like [`screen_to_image`], but goes on past the image's edges, for
+/// measuring how far a drag went.
+pub(super) fn screen_to_image_plane(
+    img_bounds: Bounds<Pixels>,
+    screen_pos: Point<Pixels>,
+    asset: &AssetRecord,
+) -> (f64, f64) {
     let rel_x: f32 = (screen_pos.x - img_bounds.origin.x).into();
     let rel_y: f32 = (screen_pos.y - img_bounds.origin.y).into();
     let img_w: f32 = img_bounds.size.width.into();
     let img_h: f32 = img_bounds.size.height.into();
     let scale_x = asset.dimensions.width as f32 / img_w;
     let scale_y = asset.dimensions.height as f32 / img_h;
-    let ix = (rel_x * scale_x) as f64;
-    let iy = (rel_y * scale_y) as f64;
-    (
-        ix.clamp(0.0, asset.dimensions.width as f64),
-        iy.clamp(0.0, asset.dimensions.height as f64),
-    )
+    ((rel_x * scale_x) as f64, (rel_y * scale_y) as f64)
 }
 
 pub(super) fn image_bbox_to_screen(
