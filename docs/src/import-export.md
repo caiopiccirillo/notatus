@@ -73,7 +73,7 @@ The filesystem writer creates a dataset Ultralytics can train on directly
 
 ```text
 yolo/
-  .notatus-export        marks the folder as replaceable by the next export
+  .notatus-export        lists the files the next export may replace
   data.yaml              absolute dataset path, split folders, class names
   classes.txt            class names in dataset order
   images/<split>/<name>  copies of the images
@@ -90,9 +90,13 @@ yolo/
 - The export is built in a hidden sibling folder and swapped in at the end. A
   failure, such as a missing image, leaves any earlier export intact, and no
   label files from an earlier export are left behind.
-- An existing output folder is replaced only when it is empty or carries the
+- An existing output folder is written to only when it is empty or carries the
   `.notatus-export` marker; any other folder is refused with
   `ExportError::OutputExists`.
+- Files Notatus did not write, such as training runs, are kept. When one sits
+  among the exported images or labels, the export is refused before it starts,
+  since replacing those folders would delete it. Caches that Ultralytics leaves
+  there are deleted, as they no longer match the labels.
 - Only media stored at local paths can be exported for now.
 
 ## YOLO Detection Import

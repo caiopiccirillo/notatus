@@ -534,3 +534,50 @@ fn yolo_writes_a_polygon_as_the_box_around_it() {
         ]
     );
 }
+
+#[test]
+fn yolo_export_keeps_files_added_beside_its_own() {
+    let media = tempfile::tempdir().unwrap();
+    let dataset = dataset_with_image_files(media.path(), &[("a.jpg", DatasetSplit::Train)]);
+    let output = tempfile::tempdir().unwrap();
+    let yolo_dir = output.path().join("yolo");
+    let export = || yolo::write_detection_export(&dataset, &AnnotationFilter::default(), &yolo_dir);
+    export().unwrap();
+    let weights = yolo_dir.join("runs/detect/train/weights/best.pt");
+    std::fs::create_dir_all(weights.parent().unwrap()).unwrap();
+    std::fs::write(&weights, "hours of training").unwrap();
+    // Ultralytics caches the labels it read, which are out of date now.
+    let cache = yolo_dir.join("labels/train.cache");
+    std::fs::write(&cache, "cache").unwrap();
+
+    export().unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(&weights).unwrap(),
+        "hours of training"
+    );
+    assert!(!cache.exists());
+    assert_eq!(std::fs::read_dir(output.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn yolo_export_refuses_to_delete_images_added_to_it() {
+    let media = tempfile::tempdir().unwrap();
+    let dataset = dataset_with_image_files(media.path(), &[("a.jpg", DatasetSplit::Train)]);
+    let output = tempfile::tempdir().unwrap();
+    let yolo_dir = output.path().join("yolo");
+    let export = || yolo::write_detection_export(&dataset, &AnnotationFilter::default(), &yolo_dir);
+    export().unwrap();
+    let added = yolo_dir.join("images/train/added.jpg");
+    std::fs::write(&added, "mine").unwrap();
+
+    let error = export().unwrap_err();
+
+    assert!(
+        matches!(&error, ExportError::OutputExists { path } if *path == added),
+        "{error}"
+    );
+    assert!(added.exists());
+    assert!(yolo_dir.join("labels/train/a.txt").is_file());
+    assert_eq!(std::fs::read_dir(output.path()).unwrap().count(), 1);
+}
