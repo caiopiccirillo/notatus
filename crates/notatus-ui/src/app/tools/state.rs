@@ -42,8 +42,12 @@ impl CanvasViewport {
         *self = Self::default();
     }
 
+    /// The limits make room for where the zoom already is: showing a small or
+    /// huge image at its own size can put it outside them, and stepping from
+    /// there must not jump.
     pub(in crate::app) fn zoom_by(&mut self, factor: f32) {
-        self.zoom = (self.zoom * factor).clamp(Self::MIN_ZOOM, Self::MAX_ZOOM);
+        self.zoom = (self.zoom * factor)
+            .clamp(Self::MIN_ZOOM.min(self.zoom), Self::MAX_ZOOM.max(self.zoom));
     }
 
     pub(in crate::app) fn zoom_at(
@@ -52,8 +56,20 @@ impl CanvasViewport {
         fit_bounds: Bounds<Pixels>,
         factor: f32,
     ) {
+        let mut stepped = *self;
+        stepped.zoom_by(factor);
+        self.set_zoom_at(screen_pos, fit_bounds, stepped.zoom);
+    }
+
+    /// Sets the zoom, keeping what is under `screen_pos` in place.
+    pub(in crate::app) fn set_zoom_at(
+        &mut self,
+        screen_pos: Point<Pixels>,
+        fit_bounds: Bounds<Pixels>,
+        zoom: f32,
+    ) {
         let old_zoom = self.zoom;
-        self.zoom_by(factor);
+        self.zoom = zoom;
         let zoom_ratio = self.zoom / old_zoom;
         if (zoom_ratio - 1.0).abs() < f32::EPSILON {
             return;
@@ -317,6 +333,22 @@ mod tests {
 
         viewport.zoom_by(0.001);
         assert_eq!(viewport.zoom, CanvasViewport::MIN_ZOOM);
+    }
+
+    #[test]
+    fn zooming_out_never_enlarges_an_image_already_below_the_minimum() {
+        let mut viewport = CanvasViewport::default();
+        viewport.set_zoom_at(
+            gpui::point(px(0.0), px(0.0)),
+            gpui::bounds(gpui::point(px(0.0), px(0.0)), size(px(100.0), px(100.0))),
+            0.05,
+        );
+        assert_eq!(viewport.zoom, 0.05);
+
+        viewport.zoom_by(0.8);
+        assert_eq!(viewport.zoom, 0.05);
+        viewport.zoom_by(1.25);
+        assert_eq!(viewport.zoom, 0.0625);
     }
 
     #[test]

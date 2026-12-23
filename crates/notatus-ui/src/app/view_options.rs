@@ -205,6 +205,33 @@ impl NotatusWindow {
         }
         cx.notify();
     }
+
+    /// Shows one image pixel per screen pixel, around the canvas center.
+    pub(super) fn show_actual_pixels(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let layout = *self.canvas_image_layout.borrow();
+        if let Some((layout, scale)) = layout.zip(self.image_scale(window)) {
+            let zoom = self.tools.viewport.zoom / scale;
+            self.tools
+                .viewport
+                .set_zoom_at(layout.fit_bounds.center(), layout.fit_bounds, zoom);
+            cx.notify();
+        }
+    }
+
+    /// How large the image is shown compared to its own pixels: 100 when one
+    /// image pixel covers one screen pixel.
+    pub(super) fn zoom_percent(&self, window: &Window) -> Option<u32> {
+        self.image_scale(window)
+            .map(|scale| (scale * 100.0).round() as u32)
+    }
+
+    /// Screen pixels per image pixel, once the image is laid out. Layout is
+    /// in logical pixels, which a high density display draws with several.
+    fn image_scale(&self, window: &Window) -> Option<f32> {
+        let layout = (*self.canvas_image_layout.borrow())?;
+        let image_width = self.selected_asset()?.dimensions.width as f32;
+        Some(f32::from(layout.image_bounds.size.width) * window.scale_factor() / image_width)
+    }
 }
 
 #[cfg(test)]

@@ -121,8 +121,9 @@ in memory or backed by a local folder.
 ## Status Bar
 
 The status bar keeps the media navigation centered under the canvas: previous
-and next, the media's position and how many are done, and marking the media
-done. Annotation and review counts stay in the Annotations tab. Its left
+and next, the media's position, how many are done as a number and a bar, and
+marking the media done. "Done & next", which finishes an image and opens the
+next one, is the main button. Annotation and review counts stay in the Annotations tab. Its left
 side shows the last command's feedback; its right side shows a running model's
 progress, with a stop button, and the zoom level, which fits the image when
 clicked.
@@ -196,7 +197,8 @@ live in the app layer, and completed changes go through `UiState`.
 - Select (V) selects, moves, and resizes without drawing, and pans on empty
   space.
 - The scroll wheel zooms around the pointer, up to 32 times the fit-to-view
-  size; F or a double-click fits the image again.
+  size; F or a double-click fits the image again, and Ctrl+1 shows one image
+  pixel per screen pixel, which the status bar calls 100%.
 
 Every drag also ends when the button is released outside the canvas, so a box
 dragged past the edge is created at the edge and a move stays one undo step.

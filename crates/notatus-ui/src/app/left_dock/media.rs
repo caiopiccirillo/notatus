@@ -297,7 +297,7 @@ impl NotatusWindow {
             .when(has_media, |actions| {
                 actions.child(
                     Button::new("media-filter")
-                        .xsmall()
+                        .small()
                         .ghost()
                         .icon(Icon::new(gpui_kit_assets::IconName::ListFilter))
                         .selected(current != MediaFilter::All)
@@ -320,7 +320,7 @@ impl NotatusWindow {
             })
             .child(
                 Button::new("media-import")
-                    .xsmall()
+                    .small()
                     .ghost()
                     .icon(Icon::new(IconName::Plus))
                     .tooltip_with_action("Import images", &ImportMedia, Some(actions::CONTEXT))
@@ -330,7 +330,7 @@ impl NotatusWindow {
             )
             .child(
                 Button::new("media-import-folder")
-                    .xsmall()
+                    .small()
                     .ghost()
                     .icon(Icon::new(IconName::FolderOpen))
                     .tooltip_with_action("Import folder", &ImportFolder, Some(actions::CONTEXT))

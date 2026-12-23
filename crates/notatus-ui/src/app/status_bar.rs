@@ -6,7 +6,7 @@ use crate::app::helpers::plural;
 use crate::app::model_run::ModelProgress;
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
-use gpui::{Action, Context, IntoElement, div, px};
+use gpui::{Action, IntoElement, Window, div, px};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::progress::Progress;
 use gpui_component::status_bar::StatusBar;
@@ -16,7 +16,7 @@ use notatus_core::AssetStatus;
 impl NotatusWindow {
     /// Feedback on the left, media navigation in the middle, and the model
     /// run and zoom on the right.
-    pub(super) fn status_bar(&self, _: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn status_bar(&self, window: &Window) -> impl IntoElement {
         // Equal sides keep the navigation centered under the canvas whether
         // or not a message or a model run is showing; StatusBar alone
         // centers its middle only while both ends have content.
@@ -40,12 +40,12 @@ impl NotatusWindow {
             .when_some(self.model_run.progress(), |side, progress| {
                 side.child(model_progress(progress))
             })
-            .when(self.state.selected_asset().is_some(), |side| {
+            .when_some(self.zoom_percent(window), |side, percent| {
                 side.child(
                     Button::new("status-zoom")
-                        .xsmall()
+                        .small()
                         .ghost()
-                        .label(format!("{:.0}%", self.tools.viewport.zoom * 100.0))
+                        .label(format!("{percent}%"))
                         .tooltip_with_action("Fit image", &FitCanvas, Some(actions::CONTEXT))
                         .on_click(|_, window, cx| {
                             window.dispatch_action(FitCanvas.boxed_clone(), cx)
@@ -86,7 +86,19 @@ impl NotatusWindow {
                 "Previous media",
                 PreviousMedia,
             ))
-            .child(div().px_1().child(progress))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .child(progress)
+                    .child(progress_bar(
+                        "media-progress-bar",
+                        self.state.index().done_media,
+                        self.state.dataset().assets.len(),
+                    )),
+            )
             .child(action_button(
                 "status-next",
                 IconName::ChevronRight,
@@ -96,7 +108,8 @@ impl NotatusWindow {
             .when(has_asset, |row| {
                 row.child(
                     Button::new("status-done")
-                        .xsmall()
+                        .small()
+                        .ghost()
                         .icon(Icon::new(IconName::CircleCheck))
                         .label(if done { "Done" } else { "Mark done" })
                         .selected(done)
@@ -111,8 +124,8 @@ impl NotatusWindow {
                 )
                 .child(
                     Button::new("status-done-next")
-                        .xsmall()
-                        .ghost()
+                        .small()
+                        .primary()
                         .label("Done & next")
                         .tooltip_with_action(
                             "Mark done and go to next pending",
@@ -153,7 +166,7 @@ fn action_button<A: Action>(
     action: A,
 ) -> Button {
     Button::new(id)
-        .xsmall()
+        .small()
         .ghost()
         .icon(Icon::new(icon))
         .tooltip_with_action(tooltip, &action, Some(actions::CONTEXT))
@@ -208,7 +221,7 @@ fn model_progress(progress: ModelProgress) -> impl IntoElement {
         ))
         .child(
             Button::new("model-stop")
-                .xsmall()
+                .small()
                 .ghost()
                 .icon(Icon::new(gpui_kit_assets::IconName::CircleStop))
                 .tooltip("Stop after the current image")

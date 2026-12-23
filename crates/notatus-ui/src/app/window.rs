@@ -213,7 +213,7 @@ impl NotatusWindow {
             .and_then(|label_id| self.state.dataset().label_by_id(label_id))
     }
 
-    fn app_frame(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn app_frame(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         div()
             .size_full()
@@ -244,7 +244,7 @@ impl NotatusWindow {
                         ),
                 ),
             )
-            .child(self.status_bar(cx))
+            .child(self.status_bar(window))
     }
 
     /// Keeps the project and label name fields showing the names they edit,
@@ -289,6 +289,7 @@ impl Render for NotatusWindow {
             .relative()
             .size_full()
             .bg(cx.theme().background);
-        self.action_handlers(root, cx).child(self.app_frame(cx))
+        self.action_handlers(root, cx)
+            .child(self.app_frame(window, cx))
     }
 }

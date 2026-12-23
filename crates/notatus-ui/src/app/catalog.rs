@@ -144,6 +144,7 @@ pub(super) const GROUPS: &[Group] = &[
         title: "View",
         entries: &[
             command("Fit image", Lucide::Maximize, &FitCanvas).needs(Needs::Media),
+            command("Actual pixels", Lucide::Scan, &ActualPixels).needs(Needs::Media),
             command("Zoom in", Lucide::ZoomIn, &ZoomIn).needs(Needs::Media),
             command("Zoom out", Lucide::ZoomOut, &ZoomOut).needs(Needs::Media),
             SEPARATOR,

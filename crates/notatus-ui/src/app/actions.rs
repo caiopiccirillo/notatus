@@ -47,6 +47,8 @@ actions!(
         DeleteSelection,
         Cancel,
         FitCanvas,
+        /// Show one image pixel per screen pixel.
+        ActualPixels,
         ZoomIn,
         ZoomOut,
         ToggleTheme,
@@ -132,6 +134,7 @@ pub(super) fn bind_keys(cx: &mut App) {
         binding(cx, "escape", Cancel, canvas),
         binding(cx, "f", FitCanvas, canvas),
         binding(cx, "secondary-0", FitCanvas, global),
+        binding(cx, "secondary-1", ActualPixels, global),
         binding(cx, "=", ZoomIn, canvas),
         binding(cx, "secondary-=", ZoomIn, global),
         binding(cx, "-", ZoomOut, canvas),
@@ -314,6 +317,9 @@ impl NotatusWindow {
             }))
             .on_action(cx.listener(|this, _: &FitCanvas, _, cx| {
                 this.fit_canvas_to_view(cx);
+            }))
+            .on_action(cx.listener(|this, _: &ActualPixels, window, cx| {
+                this.show_actual_pixels(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_canvas(1.25, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom_canvas(0.8, cx)))

@@ -30,7 +30,7 @@ struct LabelMenuContext {
 /// The add button, at the end of the dock's tab bar.
 pub(super) fn labels_actions() -> impl IntoElement {
     Button::new("labels-add")
-        .xsmall()
+        .small()
         .ghost()
         .icon(Icon::new(IconName::Plus))
         .tooltip_with_action("New label", &NewLabel, Some(actions::CONTEXT))
@@ -156,7 +156,7 @@ fn label_row(label: LabelMenuContext, selected: bool, colors: ThemeColor) -> imp
         .child(sidebar_count(label.annotation_count.to_string()))
         .child(
             Button::new(record_element_id("label-menu", uuid))
-                .xsmall()
+                .small()
                 .ghost()
                 .icon(Icon::new(IconName::Ellipsis))
                 .tooltip("Label options")
