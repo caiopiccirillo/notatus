@@ -157,11 +157,11 @@ impl NotatusWindow {
         self.autosave.scheduled_revision = None;
         if std::mem::take(&mut self.autosave.save_requested) {
             self.start_save(cx);
-        } else if let Some(leave) = self.autosave.leaving {
+        } else if let Some(leave) = self.autosave.leaving.take() {
             if self.state.is_dirty() {
+                self.autosave.leaving = Some(leave);
                 self.start_save(cx);
             } else {
-                self.autosave.leaving = None;
                 self.status_message = None;
                 self.go_on_to(leave, cx);
             }

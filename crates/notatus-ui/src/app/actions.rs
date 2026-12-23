@@ -2,7 +2,7 @@
 
 use crate::app::leaving::Leave;
 use crate::app::model_run::ModelScope;
-use crate::app::view_options::{self, ViewToggle};
+use crate::app::view_options::ViewToggle;
 use crate::app::window::NotatusWindow;
 use crate::app::{export_commands, media_import, new_label, project_commands};
 use crate::{AnnotationTool, Direction};
@@ -11,6 +11,7 @@ use gpui::{
     Action, App, Context, KeyBinding, KeyBindingContextPredicate, KeyUpEvent, Window, actions,
 };
 use notatus_core::{AssetId, LabelId, ReviewState};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 /// Key context set on the main window. Bare-key shortcuts additionally require
@@ -96,6 +97,11 @@ pub(super) struct SelectLabelSlot(pub(super) usize);
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = notatus, no_json)]
 pub(super) struct SelectLabelById(pub(super) LabelId);
+
+/// Open the project in a folder opened before.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = notatus, no_json)]
+pub(super) struct OpenRecentProject(pub(super) PathBuf);
 
 /// Jump to a specific media item.
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -236,6 +242,9 @@ impl NotatusWindow {
             .on_action(cx.listener(|this, _: &NewProject, window, cx| {
                 this.leave(Leave::New, window, cx);
             }))
+            .on_action(cx.listener(|this, action: &OpenRecentProject, window, cx| {
+                this.leave(Leave::OpenRecent(action.0.clone()), window, cx);
+            }))
             .on_action(cx.listener(|this, _: &OpenProject, window, cx| {
                 this.leave(Leave::Open, window, cx);
             }))
@@ -354,8 +363,8 @@ impl NotatusWindow {
             }))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.zoom_canvas(1.25, cx)))
             .on_action(cx.listener(|this, _: &ZoomOut, _, cx| this.zoom_canvas(0.8, cx)))
-            .on_action(cx.listener(|_, _: &ToggleTheme, window, cx| {
-                view_options::toggle_theme(window, cx);
+            .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| {
+                this.toggle_theme(window, cx);
             }))
             .on_action(cx.listener(|this, action: &SelectLabelSlot, _, cx| {
                 if let Some(label_id) = this.state.dataset().labels.get(action.0).map(|l| l.id) {

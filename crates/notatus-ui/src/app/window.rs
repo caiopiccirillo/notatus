@@ -7,6 +7,7 @@ use crate::app::left_dock::MediaListState;
 use crate::app::media_import::{drop_hint, import_dropped};
 use crate::app::menus;
 use crate::app::model_run::ModelRunState;
+use crate::app::preferences::UserPreferences;
 use crate::app::project_session::ProjectLocation;
 use crate::app::runner_settings::RunnerSettings;
 use crate::app::tools::ToolInteractionState;
@@ -27,6 +28,7 @@ use gpui_component::slider::SliderState;
 use gpui_component::{ActiveTheme as _, Colorize as _};
 use notatus_core::{AnnotationId, AssetId, AssetRecord, Label, LabelId};
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,6 +65,7 @@ pub(super) struct NotatusWindow {
     pub(super) window_handle: AnyWindowHandle,
     pub(super) model_run: ModelRunState,
     pub(super) runner_settings: RunnerSettings,
+    pub(super) preferences: UserPreferences,
     pub(super) label_picker: Entity<LabelPickerState>,
     pub(super) label_picker_synced: Option<(u64, Option<LabelId>)>,
     /// The revision and label the name fields last showed.
@@ -72,8 +75,9 @@ pub(super) struct NotatusWindow {
     pub(super) media_list_synced: Option<(u64, Option<AssetId>)>,
     pub(super) view_options: CanvasViewOptions,
     pub(super) opacity_slider: Entity<SliderState>,
-    /// Each command's state when the menus were last built.
-    pub(super) menus_synced: Option<Vec<CommandStatus>>,
+    /// Each command's state, and the recent projects, when the menus were
+    /// last built.
+    pub(super) menus_synced: Option<(Vec<CommandStatus>, Vec<PathBuf>)>,
     /// The menus drawn in the title bar, where the platform has no menu bar.
     pub(super) app_menu_bar: Option<Entity<AppMenuBar>>,
     pub(super) _subscriptions: Vec<Subscription>,
@@ -89,10 +93,13 @@ impl NotatusWindow {
             ColorPickerState::new(window, cx).default_value(hex_color(DEFAULT_LABEL_COLOR))
         });
         let command_state = cx.new(|cx| CommandState::new(window, cx));
+        let preferences = UserPreferences::for_user();
+        let view_options = preferences.get().view;
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         let (label_picker, label_picker_subscription) = Self::new_label_picker(window, cx);
-        let (opacity_slider, opacity_subscription) = Self::new_opacity_slider(window, cx);
+        let (opacity_slider, opacity_subscription) =
+            Self::new_opacity_slider(view_options.fill_opacity, window, cx);
         let (media_list, media_list_subscription) = Self::new_media_list(window, cx);
         project_name_input.update(cx, |input, cx| {
             input.set_value(state.dataset().manifest.project.name.clone(), window, cx);
@@ -179,12 +186,13 @@ impl NotatusWindow {
             window_handle: window.window_handle(),
             model_run: Default::default(),
             runner_settings: RunnerSettings::for_user(),
+            preferences,
             label_picker,
             label_picker_synced: None,
             name_inputs_synced: None,
             media_list,
             media_list_synced: None,
-            view_options: Default::default(),
+            view_options,
             opacity_slider,
             menus_synced: None,
             app_menu_bar: menus::IN_TITLE_BAR.then(|| AppMenuBar::new(cx)),

@@ -8,9 +8,12 @@ use gpui_component::popover::Popover;
 use gpui_component::slider::{Slider, SliderEvent, SliderState};
 use gpui_component::switch::Switch;
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Theme, ThemeMode, v_flex};
+use serde::{Deserialize, Serialize};
 
-/// How annotations are drawn over the image. Display only, never saved.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// How annotations are drawn over the image. Display only: remembered with
+/// the person's preferences, never saved in a project.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub(super) struct CanvasViewOptions {
     /// Fill alpha for shapes, from 0 (outline only) to 1.
     pub(super) fill_opacity: f32,
@@ -20,7 +23,9 @@ pub(super) struct CanvasViewOptions {
     pub(super) crosshair: bool,
     /// Fade everything except the selected annotation.
     pub(super) focus_selected: bool,
-    /// Hide all annotations, to see the image underneath.
+    /// Hide all annotations, to see the image underneath. Not remembered: a
+    /// project that opened without its annotations would look empty.
+    #[serde(skip)]
     pub(super) hide_annotations: bool,
 }
 
@@ -81,38 +86,57 @@ impl ViewToggle {
     }
 }
 
-/// Switches between the light and dark theme.
-pub(super) fn toggle_theme(window: &mut Window, cx: &mut App) {
-    let mode = if cx.theme().is_dark() {
-        ThemeMode::Light
-    } else {
-        ThemeMode::Dark
-    };
-    Theme::change(mode, Some(window), cx);
-    window.refresh();
-}
-
 impl NotatusWindow {
+    /// Switches between the light and dark theme, and remembers it.
+    pub(super) fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mode = if cx.theme().is_dark() {
+            ThemeMode::Light
+        } else {
+            ThemeMode::Dark
+        };
+        let system = window.appearance().into();
+        self.preferences
+            .update(|preferences| preferences.choose_theme(mode, system));
+        self.sync_theme(window, cx);
+    }
+
+    /// Shows the chosen theme, or the system's when none was chosen.
+    pub(super) fn sync_theme(&self, window: &mut Window, cx: &mut App) {
+        let system = window.appearance().into();
+        let mode = self.preferences.get().theme.unwrap_or(system);
+        Theme::change(mode, Some(window), cx);
+        window.refresh();
+    }
+
+    fn remember_view_options(&mut self) {
+        let view = self.view_options;
+        self.preferences
+            .update(|preferences| preferences.view = view);
+    }
+
     pub(super) fn new_opacity_slider(
+        fill_opacity: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (gpui::Entity<SliderState>, Subscription) {
-        let initial = CanvasViewOptions::default().fill_opacity * 100.0;
         let slider = cx.new(|_| {
             SliderState::new()
                 .min(0.0)
                 .max(100.0)
                 .step(5.0)
-                .default_value(initial)
+                .default_value(fill_opacity * 100.0)
         });
-        let subscription =
-            cx.subscribe_in(&slider, window, |this, _, event: &SliderEvent, _, cx| {
-                let SliderEvent::Change(value) = event else {
-                    return;
-                };
-                this.view_options.fill_opacity = value.start() / 100.0;
-                cx.notify();
-            });
+        let subscription = cx.subscribe_in(
+            &slider,
+            window,
+            |this, _, event: &SliderEvent, _, cx| match event {
+                SliderEvent::Change(value) => {
+                    this.view_options.fill_opacity = value.start() / 100.0;
+                    cx.notify();
+                }
+                SliderEvent::Release(_) => this.remember_view_options(),
+            },
+        );
         (slider, subscription)
     }
 
@@ -124,6 +148,7 @@ impl NotatusWindow {
         }
         let state = if value { "on" } else { "off" };
         self.status_message = Some(format!("{} {state}", toggle.title()));
+        self.remember_view_options();
         cx.notify();
     }
 

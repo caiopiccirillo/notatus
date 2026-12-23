@@ -154,28 +154,7 @@ pub(super) fn prompt_for_open_project(
                 let Some(path) = paths.into_iter().next() else {
                     return;
                 };
-                let load_path = path.clone();
-                let result =
-                    window
-                        .background_executor()
-                        .spawn(async move {
-                            LocalProjectStore::new(&load_path).load_dataset_with_report()
-                        })
-                        .await
-                        .map_err(|error| error.to_string());
-                let notice = result
-                    .as_ref()
-                    .ok()
-                    .and_then(|(_, report)| load_report_notice(report));
-                apply_project_load_result(
-                    view,
-                    result.map(|(dataset, _)| dataset),
-                    Some(path),
-                    "Opened project",
-                    "Couldn't open the project",
-                    notice,
-                    window,
-                );
+                open_project_at(view, path, window).await;
             }
             Ok(Ok(None)) => {
                 let _ = view.update_in(window, |notatus, _, cx| {
@@ -198,6 +177,65 @@ pub(super) fn prompt_for_open_project(
             }
         })
         .detach();
+}
+
+/// Opens the project in `folder`, forgetting it as a recent one when the
+/// folder is gone.
+pub(super) fn open_recent_project(
+    view: gpui::WeakEntity<NotatusWindow>,
+    folder: PathBuf,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    window
+        .spawn(cx, async move |window| {
+            let manifest = folder.join(MANIFEST_FILE);
+            let missing = window
+                .background_executor()
+                .spawn(async move { !manifest.exists() })
+                .await;
+            if !missing {
+                return open_project_at(view, folder, window).await;
+            }
+            let _ = view.update_in(window, |notatus, _, cx| {
+                notatus
+                    .preferences
+                    .update(|preferences| preferences.forget_recent_project(&folder));
+                notatus.report_failure(
+                    "Couldn't open the project",
+                    format!("There is no project in {} any more", folder.display()),
+                    cx,
+                );
+                cx.notify();
+            });
+        })
+        .detach();
+}
+
+async fn open_project_at(
+    view: gpui::WeakEntity<NotatusWindow>,
+    folder: PathBuf,
+    window: &mut gpui::AsyncWindowContext,
+) {
+    let load_path = folder.clone();
+    let result = window
+        .background_executor()
+        .spawn(async move { LocalProjectStore::new(&load_path).load_dataset_with_report() })
+        .await
+        .map_err(|error| error.to_string());
+    let notice = result
+        .as_ref()
+        .ok()
+        .and_then(|(_, report)| load_report_notice(report));
+    apply_project_load_result(
+        view,
+        result.map(|(dataset, _)| dataset),
+        Some(folder),
+        "Opened project",
+        "Couldn't open the project",
+        notice,
+        window,
+    );
 }
 
 fn initialize_project_at(path: &Path) -> Result<Dataset, String> {
@@ -253,6 +291,7 @@ async fn save_current_project_to_path(
                 // anything saved in the new one.
                 notatus.autosave.reset();
                 notatus.state.mark_revision_saved(revision);
+                notatus.remember_project(&path);
                 notatus.project_location = ProjectLocation::local(path);
                 notatus.status_message = Some("Saved project".to_string());
                 if let Some(leave) = leave {
@@ -282,6 +321,9 @@ fn apply_project_load_result(
                 state.set_tool(AnnotationTool::DrawBox);
                 notatus.state = state;
                 notatus.autosave.reset();
+                if let Some(folder) = &location {
+                    notatus.remember_project(folder);
+                }
                 notatus.project_location = location
                     .map(ProjectLocation::local)
                     .unwrap_or(ProjectLocation::Unsaved);
@@ -304,6 +346,24 @@ fn apply_project_load_result(
         }
         cx.notify();
     });
+}
+
+impl NotatusWindow {
+    fn remember_project(&mut self, folder: &Path) {
+        self.preferences
+            .update(|preferences| preferences.add_recent_project(folder));
+    }
+
+    /// Projects to offer opening again, newest first, without the open one.
+    pub(super) fn recent_projects(&self) -> Vec<PathBuf> {
+        self.preferences
+            .get()
+            .recent_projects
+            .iter()
+            .filter(|folder| Some(folder.as_path()) != self.project_location.path())
+            .cloned()
+            .collect()
+    }
 }
 
 /// Why saving the project to `target` would destroy another project, if it

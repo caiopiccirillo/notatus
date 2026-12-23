@@ -4,6 +4,7 @@ mod accessibility;
 mod exporting;
 mod gestures;
 mod labels;
+mod preferences;
 mod saving;
 mod screenshots;
 pub(super) mod support;
