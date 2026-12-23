@@ -4,7 +4,7 @@ use crate::app::leaving::Leave;
 use crate::app::model_run::ModelScope;
 use crate::app::view_options::{self, ViewToggle};
 use crate::app::window::NotatusWindow;
-use crate::app::{export_commands, media_import, project_commands};
+use crate::app::{export_commands, media_import, new_label, project_commands};
 use crate::{AnnotationTool, Direction};
 use gpui::prelude::*;
 use gpui::{Action, App, Context, KeyBinding, KeyBindingContextPredicate, Window, actions};
@@ -240,8 +240,8 @@ impl NotatusWindow {
             .on_action(cx.listener(|_, _: &ExportAnnotations, window, cx| {
                 run_outside_update(cx, window, export_commands::open_export_dialog);
             }))
-            .on_action(cx.listener(|this, _: &NewLabel, _, cx| {
-                this.create_label(cx);
+            .on_action(cx.listener(|_, _: &NewLabel, window, cx| {
+                run_outside_update(cx, window, new_label::open_new_label_dialog);
             }))
             .on_action(cx.listener(|this, _: &PickLabel, window, cx| {
                 this.open_label_picker(window, cx);

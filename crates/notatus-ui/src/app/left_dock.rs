@@ -29,7 +29,7 @@ impl NotatusWindow {
                 self.media_content(view.clone(), cx).into_any_element(),
             ),
             LeftDock::Labels => (
-                labels::labels_actions(view.clone()).into_any_element(),
+                labels::labels_actions().into_any_element(),
                 labels::labels_content(self, view.clone(), cx.theme().colors).into_any_element(),
             ),
         };

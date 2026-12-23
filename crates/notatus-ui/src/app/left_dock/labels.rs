@@ -1,11 +1,12 @@
+use crate::app::actions::{self, NewLabel};
 use crate::app::helpers::{
-    annotation_count_label, hex_color, label_color_button, label_swatch, plural, record_element_id,
-    sidebar_count,
+    annotation_count_label, hex_color, label_color_button, label_key_hint, label_swatch, plural,
+    record_element_id, sidebar_count,
 };
 use crate::app::window::NotatusWindow;
 use crate::app::{DEFAULT_LABEL_COLOR, LABEL_COLORS};
 use gpui::prelude::*;
-use gpui::{App, Context, FontWeight, IntoElement, Window, div, px};
+use gpui::{Action as _, App, Context, FontWeight, IntoElement, Window, div, px};
 use gpui_component::button::{Button, ButtonVariant, ButtonVariants as _};
 use gpui_component::color_picker::ColorPicker;
 use gpui_component::dialog::DialogButtonProps;
@@ -21,25 +22,19 @@ struct LabelMenuContext {
     label_name: String,
     label_color: Option<String>,
     annotation_count: usize,
+    /// The label's position in the project, for its number key.
+    slot: usize,
     view: gpui::WeakEntity<NotatusWindow>,
 }
 
 /// The add button, at the end of the dock's tab bar.
-pub(super) fn labels_actions(view: gpui::WeakEntity<NotatusWindow>) -> impl IntoElement {
+pub(super) fn labels_actions() -> impl IntoElement {
     Button::new("labels-add")
         .xsmall()
         .ghost()
         .icon(Icon::new(IconName::Plus))
-        .tooltip_with_action(
-            "New label",
-            &crate::app::actions::NewLabel,
-            Some(crate::app::actions::CONTEXT),
-        )
-        .on_click(move |_, _, cx| {
-            let _ = view.update(cx, |notatus, cx| {
-                notatus.create_label(cx);
-            });
-        })
+        .tooltip_with_action("New label", &NewLabel, Some(actions::CONTEXT))
+        .on_click(|_, window, cx| window.dispatch_action(NewLabel.boxed_clone(), cx))
 }
 
 pub(super) fn labels_content(
@@ -64,11 +59,7 @@ pub(super) fn labels_content(
                     .small()
                     .icon(Icon::new(IconName::Plus))
                     .label("Add label")
-                    .on_click(move |_, _, cx| {
-                        let _ = view.update(cx, |notatus, cx| {
-                            notatus.create_label(cx);
-                        });
-                    }),
+                    .on_click(|_, window, cx| window.dispatch_action(NewLabel.boxed_clone(), cx)),
             )
             .into_any_element();
     }
@@ -94,13 +85,15 @@ fn label_rows(
         .dataset()
         .labels
         .iter()
-        .map(|label| {
+        .enumerate()
+        .map(|(slot, label)| {
             label_row(
                 LabelMenuContext {
                     label_id: label.id,
                     label_name: label.name.clone(),
                     label_color: label.color.clone(),
                     annotation_count: index.label_annotation_count(label.id),
+                    slot,
                     view: view.clone(),
                 },
                 window.state.selected_label() == Some(label.id),
@@ -111,17 +104,19 @@ fn label_rows(
         .collect()
 }
 
-/// Swatch, name, and count, like the other label lists; the menu at the
+/// Number key, swatch, name, and count, like the other label lists; the menu at the
 /// end and on right click.
 fn label_row(label: LabelMenuContext, selected: bool, colors: ThemeColor) -> impl IntoElement {
     let label_id = label.label_id;
     let uuid = label_id.as_uuid().as_u128();
+    let debug_name = label.label_name.clone();
     let select_view = label.view.clone();
     let row_menu = label.clone();
     let button_menu = label.clone();
 
     div()
         .id(record_element_id("label-row", uuid))
+        .debug_selector(move || format!("label-row-{debug_name}"))
         .w_full()
         .h(px(36.0))
         .flex()
@@ -137,9 +132,16 @@ fn label_row(label: LabelMenuContext, selected: bool, colors: ThemeColor) -> imp
         })
         .on_click(move |_, _, cx| {
             let _ = select_view.update(cx, |notatus, cx| {
-                notatus.select_label(label_id, cx);
+                notatus.choose_label(label_id, cx);
             });
         })
+        // First, away from the count, so the two numbers cannot be confused.
+        .child(
+            div()
+                .flex_none()
+                .w(px(20.0))
+                .children(label_key_hint(label.slot)),
+        )
         .child(label_swatch(
             label.label_color.as_deref().unwrap_or(DEFAULT_LABEL_COLOR),
             false,
