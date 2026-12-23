@@ -401,7 +401,8 @@ fn apply_project_load_result(
                 notatus.project_location = ProjectLocation::local(folder);
                 notatus.left_dock = LeftDock::Media;
                 notatus.right_dock = RightDock::Annotations;
-                notatus.tools.fit_canvas_to_view();
+                notatus.tools.change_media();
+                notatus.move_polygon_tool();
                 notatus.canvas_image_layout.borrow_mut().take();
                 notatus.status_message = Some(match &notice {
                     Some(notice) => format!("{success_message}; {notice}"),

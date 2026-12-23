@@ -98,7 +98,9 @@ impl NotatusWindow {
         self.tools.clear_for_tool(tool);
         self.canvas_cursor = None;
         self.state.set_tool(tool);
-        self.status_message = None;
+        self.status_message = self
+            .move_polygon_tool()
+            .then(|| "Polygon kept; P goes on with it".to_string());
         cx.notify();
     }
 }

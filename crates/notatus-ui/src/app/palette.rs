@@ -236,9 +236,9 @@ impl NotatusWindow {
     fn palette_title(&self, command: &CatalogCommand) -> String {
         let action = command.action.as_any();
         let description = if action.is::<Undo>() {
-            self.state.undo_description()
+            self.undo_description()
         } else if action.is::<Redo>() {
-            self.state.redo_description()
+            self.redo_description()
         } else {
             None
         };

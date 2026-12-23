@@ -1,6 +1,7 @@
 use crate::{AnnotationTool, UiState};
 use gpui::{Bounds, Pixels, Point};
-use notatus_core::{AnnotationId, AssetRecord, BoundingBox, Polygon};
+use notatus_core::{AnnotationId, AssetId, AssetRecord, BoundingBox, Polygon};
+use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug)]
 pub(in crate::app) struct DrawingState {
@@ -11,6 +12,8 @@ pub(in crate::app) struct DrawingState {
 #[derive(Clone, Debug, Default)]
 pub(in crate::app) struct PolygonDrawingState {
     pub(in crate::app) points: Vec<(f64, f64)>,
+    /// Points taken back, the latest last, until another is placed.
+    undone: Vec<(f64, f64)>,
     pub(in crate::app) current_image_pos: Option<(f64, f64)>,
 }
 
@@ -109,7 +112,12 @@ pub(in crate::app) struct PanState {
 #[derive(Clone, Debug, Default)]
 pub(in crate::app) struct ToolInteractionState {
     pub(in crate::app) draw_box: Option<DrawingState>,
+    /// The polygon being drawn, while the polygon tool is on its image.
     pub(in crate::app) draw_polygon: Option<PolygonDrawingState>,
+    /// The image the polygon tool is on.
+    polygon_media: Option<AssetId>,
+    /// Polygons left half drawn, by image, until the tool is back on them.
+    kept_polygons: HashMap<AssetId, PolygonDrawingState>,
     /// The last click closed a polygon on its first point.
     pub(in crate::app) polygon_closed_by_click: bool,
     pub(in crate::app) bbox_edit: Option<super::BboxEditState>,
@@ -129,20 +137,46 @@ pub(in crate::app) struct DrawBoxCompletion {
 }
 
 impl ToolInteractionState {
+    /// Shows the whole image, leaving any shape being drawn alone.
     pub(in crate::app) fn fit_canvas_to_view(&mut self) {
-        self.draw_box = None;
-        self.draw_polygon = None;
-        self.bbox_edit = None;
         self.pan = None;
         self.viewport.reset();
+    }
+
+    /// Starts over for another image.
+    pub(in crate::app) fn change_media(&mut self) {
+        self.draw_box = None;
+        self.cancel_interactions();
+        self.viewport.reset();
+    }
+
+    /// Puts the polygon tool on `media`, or away with `None`. A polygon half
+    /// drawn where it was is kept, and one left on `media` goes on.
+    ///
+    /// Returns whether a polygon was put aside.
+    pub(in crate::app) fn move_polygon_tool(&mut self, media: Option<AssetId>) -> bool {
+        if media == self.polygon_media {
+            return false;
+        }
+        let from = std::mem::replace(&mut self.polygon_media, media);
+        let left = self.draw_polygon.take();
+        self.draw_polygon = media.and_then(|media| self.kept_polygons.remove(&media));
+        let Some((from, mut polygon)) = from.zip(left) else {
+            return false;
+        };
+        polygon.current_image_pos = None;
+        self.kept_polygons.insert(from, polygon);
+        true
+    }
+
+    /// The polygon left half drawn on `media`, if there is one.
+    pub(in crate::app) fn kept_polygon(&self, media: AssetId) -> Option<&PolygonDrawingState> {
+        self.kept_polygons.get(&media)
     }
 
     pub(in crate::app) fn clear_for_tool(&mut self, tool: AnnotationTool) {
         if !matches!(tool, AnnotationTool::DrawBox) {
             self.draw_box = None;
-        }
-        if !matches!(tool, AnnotationTool::DrawPolygon) {
-            self.draw_polygon = None;
         }
         if !matches!(tool, AnnotationTool::Select) {
             self.bbox_edit = None;
@@ -164,13 +198,29 @@ impl ToolInteractionState {
 
     /// Removes the most recent polygon vertex, abandoning the polygon when
     /// none remain.
-    pub(in crate::app) fn remove_last_polygon_point(&mut self) {
+    pub(in crate::app) fn undo_polygon_point(&mut self) {
         if let Some(polygon) = &mut self.draw_polygon {
-            polygon.points.pop();
+            polygon.undone.extend(polygon.points.pop());
             if polygon.points.is_empty() {
                 self.draw_polygon = None;
             }
         }
+    }
+
+    /// Puts back the last point taken back, if there is one.
+    pub(in crate::app) fn redo_polygon_point(&mut self) -> bool {
+        let Some(polygon) = &mut self.draw_polygon else {
+            return false;
+        };
+        let point = polygon.undone.pop();
+        polygon.points.extend(point);
+        point.is_some()
+    }
+
+    pub(in crate::app) fn can_redo_polygon_point(&self) -> bool {
+        self.draw_polygon
+            .as_ref()
+            .is_some_and(|polygon| !polygon.undone.is_empty())
     }
 
     pub(in crate::app) fn begin_draw_box(&mut self, image_pos: (f64, f64)) {
@@ -208,6 +258,7 @@ impl ToolInteractionState {
     pub(in crate::app) fn add_polygon_point(&mut self, image_pos: (f64, f64)) {
         let drawing = self.draw_polygon.get_or_insert_with(Default::default);
         drawing.points.push(image_pos);
+        drawing.undone.clear();
         drawing.current_image_pos = Some(image_pos);
     }
 
@@ -364,10 +415,9 @@ mod tests {
     }
 
     #[test]
-    fn fit_canvas_to_view_resets_interaction_state() {
+    fn changing_media_resets_interaction_state() {
         let mut tools = ToolInteractionState::default();
         tools.begin_draw_box((10.0, 10.0));
-        tools.add_polygon_point((20.0, 20.0));
         tools.begin_bbox_edit(
             AnnotationId::new(),
             crate::app::tools::BboxEditMode::Move,
@@ -378,10 +428,9 @@ mod tests {
         tools.begin_pan(gpui::point(px(10.0), px(20.0)));
         tools.viewport.zoom_by(2.0);
 
-        tools.fit_canvas_to_view();
+        tools.change_media();
 
         assert!(tools.draw_box.is_none());
-        assert!(tools.draw_polygon.is_none());
         assert!(tools.bbox_edit.is_none());
         assert!(tools.pan.is_none());
         assert_eq!(tools.viewport.zoom, 1.0);
@@ -439,10 +488,10 @@ mod tests {
         tools.add_polygon_point((1.0, 1.0));
         tools.add_polygon_point((5.0, 1.0));
 
-        tools.remove_last_polygon_point();
+        tools.undo_polygon_point();
         assert_eq!(tools.polygon_point_count(), 1);
 
-        tools.remove_last_polygon_point();
+        tools.undo_polygon_point();
         assert!(tools.draw_polygon.is_none());
     }
 

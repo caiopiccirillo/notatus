@@ -1,14 +1,26 @@
 //! Editing annotations and image labels: undo and redo, selection,
 //! relabeling, resizing, and deleting.
 
-use crate::Direction;
 use crate::app::window::NotatusWindow;
+use crate::{AnnotationTool, Direction};
 use gpui::Context;
 use notatus_core::{AnnotationId, AssetId, BoundingBox, ClassificationId, LabelId};
 
 impl NotatusWindow {
+    /// Takes back the last step. While a shape is being drawn that is its
+    /// last point, or the box under the pointer, and nothing before it.
     pub(super) fn undo(&mut self, cx: &mut Context<Self>) {
-        self.tools.cancel_drawing();
+        if self.tools.draw_polygon.is_some() {
+            self.tools.undo_polygon_point();
+            self.status_message = Some("Undid polygon point".to_string());
+            cx.notify();
+            return;
+        }
+        if self.tools.draw_box.is_some() {
+            self.cancel(cx);
+            return;
+        }
+        self.tools.cancel_interactions();
         self.status_message = Some(match self.state.undo() {
             Some(description) => format!("Undid {}", description.to_lowercase()),
             None => "Nothing to undo".to_string(),
@@ -17,7 +29,18 @@ impl NotatusWindow {
     }
 
     pub(super) fn redo(&mut self, cx: &mut Context<Self>) {
-        self.tools.cancel_drawing();
+        if self.tools.draw_polygon.is_some() {
+            self.status_message = Some(match self.tools.redo_polygon_point() {
+                true => "Redid polygon point".to_string(),
+                false => "Nothing to redo".to_string(),
+            });
+            cx.notify();
+            return;
+        }
+        if self.tools.draw_box.is_some() {
+            return;
+        }
+        self.tools.cancel_interactions();
         self.status_message = Some(match self.state.redo() {
             Some(description) => format!("Redid {}", description.to_lowercase()),
             None => "Nothing to redo".to_string(),
@@ -25,7 +48,35 @@ impl NotatusWindow {
         self.after_history_jump(cx);
     }
 
+    /// What undo would take back now, if anything.
+    pub(super) fn undo_description(&self) -> Option<&'static str> {
+        if self.tools.draw_polygon.is_some() {
+            return Some("Polygon point");
+        }
+        self.state.undo_description()
+    }
+
+    /// What redo would put back now, if anything.
+    pub(super) fn redo_description(&self) -> Option<&'static str> {
+        if self.tools.draw_polygon.is_some() {
+            return self
+                .tools
+                .can_redo_polygon_point()
+                .then_some("Polygon point");
+        }
+        self.state.redo_description()
+    }
+
+    /// Follows the active tool and media with the polygon being drawn, and
+    /// returns whether a half-drawn one was put aside.
+    pub(super) fn move_polygon_tool(&mut self) -> bool {
+        let on_polygons = self.state.active_tool() == AnnotationTool::DrawPolygon;
+        let media = self.state.selected_asset().filter(|_| on_polygons);
+        self.tools.move_polygon_tool(media)
+    }
+
     fn after_history_jump(&mut self, cx: &mut Context<Self>) {
+        self.move_polygon_tool();
         self.hovered_annotation = None;
         cx.notify();
     }
@@ -38,7 +89,7 @@ impl NotatusWindow {
 
     pub(super) fn delete_selection(&mut self, cx: &mut Context<Self>) {
         if self.tools.draw_polygon.is_some() {
-            self.tools.remove_last_polygon_point();
+            self.tools.undo_polygon_point();
             cx.notify();
             return;
         }

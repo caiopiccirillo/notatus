@@ -239,8 +239,8 @@ impl NotatusWindow {
             Needs::Selection => state.selected_annotation().is_some(),
             Needs::Drafts => state.review_queue_len() > 0,
             Needs::ModelRun => self.model_run.is_running(),
-            Needs::UndoStep => state.undo_description().is_some(),
-            Needs::RedoStep => state.redo_description().is_some(),
+            Needs::UndoStep => self.undo_description().is_some(),
+            Needs::RedoStep => self.redo_description().is_some(),
         };
         let checked = command.check.is_some_and(|check| match check {
             Check::View(toggle) => toggle.get(&self.view_options),

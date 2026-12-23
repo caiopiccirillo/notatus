@@ -327,6 +327,7 @@ fn attach_draw_polygon_interactions(
                     } else {
                         let image_pos =
                             screen_to_image(layout.image_bounds, event.position, &asset);
+                        notatus.move_polygon_tool();
                         notatus.tools.add_polygon_point(image_pos);
                     }
                     notatus.tools.polygon_closed_by_click = closing;
