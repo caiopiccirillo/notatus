@@ -24,7 +24,7 @@ impl ExportFormat {
         match self {
             Self::Yolo => "Boxes, also around polygons, in the Ultralytics layout",
             Self::Coco => "Boxes and polygons, as one JSON file",
-            Self::Classification => "Image labels, one folder per label",
+            Self::Classification => "Image labels, as CSV and JSON tables",
         }
     }
 }
