@@ -30,7 +30,7 @@ pub enum ExportError {
     #[error("media {asset_id} is stored at {location}, which export cannot read yet")]
     UnsupportedLocation { asset_id: AssetId, location: String },
     #[error(
-        "{} already exists and was not written by Notatus; choose another folder or remove it",
+        "{} already exists and Notatus has no record of writing it; choose another folder or remove it",
         path.display()
     )]
     OutputExists { path: PathBuf },

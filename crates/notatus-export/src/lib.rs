@@ -5,6 +5,7 @@
 
 mod error;
 mod filter;
+mod output;
 mod selection;
 
 pub mod classification;

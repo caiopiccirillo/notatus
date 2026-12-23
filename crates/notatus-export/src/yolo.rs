@@ -1,3 +1,4 @@
+use crate::output::{StagingDir, create_dir_all, ensure_own_folder, write_file};
 use crate::{AnnotationFilter, ExportError};
 use notatus_core::{
     AnnotationGeometry, AnnotationRecord, AssetId, AssetLocation, AssetRecord, BoundingBox,
@@ -79,6 +80,12 @@ pub fn export_detection(
     Ok(files)
 }
 
+/// Fails if exporting to `output_dir` would replace files Notatus did not
+/// write. Exports check this themselves; this is for asking beforehand.
+pub fn check_output(output_dir: impl AsRef<Path>) -> Result<(), ExportError> {
+    ensure_own_folder(output_dir.as_ref(), &ENTRIES)
+}
+
 /// Writes a dataset Ultralytics can train on directly:
 ///
 /// ```text
@@ -91,8 +98,9 @@ pub fn export_detection(
 ///
 /// Media without a split goes to `train`. The export is built in a hidden
 /// sibling folder and swapped in at the end, so a failure leaves any earlier
-/// export intact and no labels from an earlier export are left behind. An
-/// existing `output_dir` is only replaced when Notatus made it.
+/// export intact and no labels from an earlier export are left behind. Files
+/// Notatus did not write, such as training runs, are kept; when one sits among
+/// the exported images or labels, the export refuses to start.
 pub fn write_detection_export(
     dataset: &Dataset,
     filter: &AnnotationFilter,
@@ -112,9 +120,9 @@ pub fn write_detection_export_with_progress(
 ) -> Result<YoloExportSummary, ExportError> {
     let output_dir = output_dir.as_ref();
     let files = export_detection(dataset, filter)?;
+    ensure_own_folder(output_dir, &ENTRIES)?;
     let staging = StagingDir::create_beside(output_dir)?;
 
-    write_file(&staging.path.join(EXPORT_MARKER), EXPORT_MARKER_CONTENTS)?;
     write_file(
         &staging.path.join("classes.txt"),
         &classes_file_contents(dataset),
@@ -162,7 +170,7 @@ pub fn write_detection_export_with_progress(
         &staging.path.join("data.yaml"),
         &data_yaml(dataset, &final_dir, &splits_used),
     )?;
-    staging.replace(output_dir)?;
+    staging.replace(output_dir, &ENTRIES)?;
 
     let polygons_as_boxes = dataset
         .annotations
@@ -187,11 +195,8 @@ pub fn write_detection_export_with_progress(
     Ok(summary)
 }
 
-/// Name of the file that marks a folder as a Notatus export, so it may be
-/// replaced by the next export.
-pub const EXPORT_MARKER: &str = ".notatus-export";
-const EXPORT_MARKER_CONTENTS: &str =
-    "This folder was written by Notatus and is replaced by the next export.\n";
+/// What an export holds at its top.
+const ENTRIES: [&str; 4] = ["data.yaml", "classes.txt", "images", "labels"];
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum YoloSplit {
@@ -335,64 +340,6 @@ fn yaml_string(value: &str) -> String {
     quoted
 }
 
-/// A hidden folder next to the export target, deleted unless swapped in.
-struct StagingDir {
-    path: PathBuf,
-}
-
-impl StagingDir {
-    fn create_beside(target: &Path) -> Result<Self, ExportError> {
-        let parent = target
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        create_dir_all(parent)?;
-        let name = target
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "export".to_string());
-        let path = parent.join(format!(".{name}.notatus-tmp-{}", std::process::id()));
-        if path.exists() {
-            fs::remove_dir_all(&path).map_err(|source| ExportError::Io {
-                path: path.clone(),
-                source,
-            })?;
-        }
-        create_dir_all(&path)?;
-        Ok(Self { path })
-    }
-
-    /// Moves the staged export to `target`, replacing an earlier export
-    /// there. Refuses to replace a folder Notatus did not write.
-    fn replace(self, target: &Path) -> Result<(), ExportError> {
-        if let Ok(metadata) = fs::symlink_metadata(target) {
-            let ours = metadata.is_dir() && target.join(EXPORT_MARKER).is_file();
-            let empty = metadata.is_dir()
-                && fs::read_dir(target).is_ok_and(|mut entries| entries.next().is_none());
-            if !ours && !empty {
-                return Err(ExportError::OutputExists {
-                    path: target.to_path_buf(),
-                });
-            }
-            fs::remove_dir_all(target).map_err(|source| ExportError::Io {
-                path: target.to_path_buf(),
-                source,
-            })?;
-        }
-        fs::rename(&self.path, target).map_err(|source| ExportError::Io {
-            path: target.to_path_buf(),
-            source,
-        })
-        // `self` drops here; the staged folder is gone, so nothing to clean.
-    }
-}
-
-impl Drop for StagingDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
-
 #[tracing::instrument(level = "debug", skip_all, fields(file_count = files.len()))]
 pub fn import_detection(
     dataset: &Dataset,
@@ -519,20 +466,6 @@ fn classes_file_contents(dataset: &Dataset) -> String {
         contents.push('\n');
     }
     contents
-}
-
-fn create_dir_all(path: &Path) -> Result<(), ExportError> {
-    fs::create_dir_all(path).map_err(|source| ExportError::Io {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
-fn write_file(path: &Path, contents: &str) -> Result<(), ExportError> {
-    fs::write(path, contents).map_err(|source| ExportError::Io {
-        path: PathBuf::from(path),
-        source,
-    })
 }
 
 fn parse_usize(value: &str, asset_id: AssetId, line: usize) -> Result<usize, ExportError> {

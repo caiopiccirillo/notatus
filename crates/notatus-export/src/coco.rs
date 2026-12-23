@@ -1,10 +1,10 @@
+use crate::output::{ensure_replaceable, write_files};
 use crate::{AnnotationFilter, ExportError};
 use notatus_core::{AnnotationGeometry, AssetId, BoundingBox, Dataset, LabelId, Metadata, Polygon};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct CocoDataset {
@@ -200,6 +200,15 @@ fn flatten_polygon(polygon: &Polygon) -> Vec<f64> {
         .collect()
 }
 
+/// What the export is called in its folder.
+const FILE: &str = "annotations.json";
+
+/// Fails if exporting to `output_dir` would replace files Notatus did not
+/// write. Exports check this themselves; this is for asking beforehand.
+pub fn check_output(output_dir: impl AsRef<Path>) -> Result<(), ExportError> {
+    ensure_replaceable(output_dir.as_ref(), &[FILE])
+}
+
 #[tracing::instrument(level = "info", skip_all, fields(output_dir = %output_dir.as_ref().display()))]
 pub fn write_detection_export(
     dataset: &Dataset,
@@ -207,15 +216,12 @@ pub fn write_detection_export(
     output_dir: impl AsRef<Path>,
 ) -> Result<CocoExportSummary, ExportError> {
     let output_dir = output_dir.as_ref();
-    create_dir_all(output_dir)?;
-
     let exported = export_detection(dataset, filter)?;
-    let path = output_dir.join("annotations.json");
     let contents = serde_json::to_string_pretty(&exported).map_err(|source| ExportError::Json {
-        path: path.clone(),
+        path: output_dir.join(FILE),
         source,
     })?;
-    write_file(&path, &contents)?;
+    write_files(output_dir, &[(FILE, &contents)])?;
 
     let summary = CocoExportSummary {
         image_count: exported.images.len(),
@@ -230,18 +236,4 @@ pub fn write_detection_export(
         "COCO detection export written"
     );
     Ok(summary)
-}
-
-fn create_dir_all(path: &Path) -> Result<(), ExportError> {
-    fs::create_dir_all(path).map_err(|source| ExportError::Io {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
-fn write_file(path: &Path, contents: &str) -> Result<(), ExportError> {
-    fs::write(path, contents).map_err(|source| ExportError::Io {
-        path: PathBuf::from(path),
-        source,
-    })
 }

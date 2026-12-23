@@ -6,7 +6,7 @@ use gpui::{App, Context, PathPromptOptions, SharedString, Task, Window};
 use gpui_component::WindowExt as _;
 use gpui_component::notification::Notification;
 use notatus_core::Dataset;
-use notatus_export::AnnotationFilter;
+use notatus_export::{AnnotationFilter, classification, coco, yolo};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -246,16 +246,30 @@ fn run_export(
 ) -> Result<String, String> {
     let left_out = request.left_out;
     let held_back = request.dataset.assets.len() - request.objects.assets.len();
+    let [yolo_dir, coco_dir, classification_dir] =
+        ["yolo", "coco", "classification"].map(|format| output_dir.join(format));
+    // Before the first format is written, as copying the images can take
+    // minutes and a later refusal would leave the export half done.
+    if request.options.yolo {
+        yolo::check_output(&yolo_dir).map_err(|error| error.to_string())?;
+    }
+    if request.options.coco {
+        coco::check_output(&coco_dir).map_err(|error| error.to_string())?;
+    }
+    if request.options.classifications {
+        classification::check_output(&classification_dir).map_err(|error| error.to_string())?;
+    }
+
     let mut formats = Vec::new();
     let mut annotation_count = 0;
     let mut classification_count = 0;
 
     let mut polygons_as_boxes = 0;
     if request.options.yolo {
-        let summary = notatus_export::yolo::write_detection_export_with_progress(
+        let summary = yolo::write_detection_export_with_progress(
             &request.objects,
             &request.filter,
-            output_dir.join("yolo"),
+            &yolo_dir,
             on_image,
         )
         .map_err(|error| error.to_string())?;
@@ -265,21 +279,17 @@ fn run_export(
     }
 
     if request.options.coco {
-        let summary = notatus_export::coco::write_detection_export(
-            &request.objects,
-            &request.filter,
-            output_dir.join("coco"),
-        )
-        .map_err(|error| error.to_string())?;
+        let summary = coco::write_detection_export(&request.objects, &request.filter, &coco_dir)
+            .map_err(|error| error.to_string())?;
         formats.push("COCO");
         annotation_count = annotation_count.max(summary.annotation_count);
     }
 
     if request.options.classifications {
-        let summary = notatus_export::classification::write_classification_export(
+        let summary = classification::write_classification_export(
             &request.dataset,
             &request.filter,
-            output_dir.join("classification"),
+            &classification_dir,
         )
         .map_err(|error| error.to_string())?;
         formats.push("Classification");
@@ -411,5 +421,20 @@ mod tests {
             "Exported 1 object annotation and 1 image label as COCO and Classification; \
              left out 1 media still to review"
         );
+    }
+
+    #[test]
+    fn nothing_is_written_when_one_format_cannot_be() {
+        let output = tempfile::tempdir().unwrap();
+        let taken = output.path().join("classification/classifications.csv");
+        std::fs::create_dir(taken.parent().unwrap()).unwrap();
+        std::fs::write(&taken, "from elsewhere").unwrap();
+        let mut request = request(true);
+        request.options.classifications = true;
+
+        let error = run_export(request, output.path(), |_| {}).unwrap_err();
+
+        assert!(error.contains("classifications.csv"), "{error}");
+        assert!(!output.path().join("coco").exists());
     }
 }
