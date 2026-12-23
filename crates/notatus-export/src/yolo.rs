@@ -80,6 +80,12 @@ pub fn export_detection(
     Ok(files)
 }
 
+/// Fails if exporting to `output_dir` would replace files Notatus did not
+/// write. Exports check this themselves; this is for asking beforehand.
+pub fn check_output(output_dir: impl AsRef<Path>) -> Result<(), ExportError> {
+    ensure_own_folder(output_dir.as_ref(), &ENTRIES)
+}
+
 /// Writes a dataset Ultralytics can train on directly:
 ///
 /// ```text

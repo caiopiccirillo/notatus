@@ -1,4 +1,4 @@
-use crate::output::write_files;
+use crate::output::{ensure_replaceable, write_files};
 use crate::{AnnotationFilter, ExportError};
 use notatus_core::{AnnotationGeometry, AssetId, BoundingBox, Dataset, LabelId, Metadata, Polygon};
 use serde::{Deserialize, Serialize};
@@ -202,6 +202,12 @@ fn flatten_polygon(polygon: &Polygon) -> Vec<f64> {
 
 /// What the export is called in its folder.
 const FILE: &str = "annotations.json";
+
+/// Fails if exporting to `output_dir` would replace files Notatus did not
+/// write. Exports check this themselves; this is for asking beforehand.
+pub fn check_output(output_dir: impl AsRef<Path>) -> Result<(), ExportError> {
+    ensure_replaceable(output_dir.as_ref(), &[FILE])
+}
 
 #[tracing::instrument(level = "info", skip_all, fields(output_dir = %output_dir.as_ref().display()))]
 pub fn write_detection_export(

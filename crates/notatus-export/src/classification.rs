@@ -1,4 +1,4 @@
-use crate::output::write_files;
+use crate::output::{ensure_replaceable, write_files};
 use crate::{AnnotationFilter, ExportError};
 use notatus_core::{ClassificationId, Dataset};
 use serde::{Deserialize, Serialize};
@@ -65,6 +65,12 @@ pub fn export_classifications(
 
 const JSON_FILE: &str = "classifications.json";
 const CSV_FILE: &str = "classifications.csv";
+
+/// Fails if exporting to `output_dir` would replace files Notatus did not
+/// write. Exports check this themselves; this is for asking beforehand.
+pub fn check_output(output_dir: impl AsRef<Path>) -> Result<(), ExportError> {
+    ensure_replaceable(output_dir.as_ref(), &[JSON_FILE, CSV_FILE])
+}
 
 #[tracing::instrument(level = "info", skip_all, fields(output_dir = %output_dir.as_ref().display()))]
 pub fn write_classification_export(
