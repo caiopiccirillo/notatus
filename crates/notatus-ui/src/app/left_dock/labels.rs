@@ -370,8 +370,8 @@ fn removal_question(name: &str, annotations: usize, image_labels: usize) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::tests::support::open_test_window;
-    use gpui::TestAppContext;
+    use crate::app::tests::support::{open_test_window, press_keys};
+    use gpui::{AnyWindowHandle, Entity, TestAppContext};
 
     #[test]
     fn the_question_names_everything_that_goes() {
@@ -420,6 +420,139 @@ mod tests {
         assert!(asked);
         view.read_with(cx, |notatus, _| {
             assert_eq!(notatus.state.dataset().labels.len(), 1);
+        });
+    }
+
+    fn has_dialog(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+        cx.update_window(window, |_, window, cx| window.has_active_dialog(cx))
+            .unwrap()
+    }
+
+    fn label_names(view: &Entity<NotatusWindow>, cx: &TestAppContext) -> Vec<String> {
+        view.read_with(cx, |notatus, _| {
+            let labels = &notatus.state.dataset().labels;
+            labels.iter().map(|label| label.name.clone()).collect()
+        })
+    }
+
+    /// A label two annotations use, so removing it asks first.
+    fn seed_used_label(view: &Entity<NotatusWindow>, cx: &mut TestAppContext) -> LabelId {
+        view.update(cx, |notatus, _| {
+            let label = notatus.state.add_label("Car");
+            let asset = notatus
+                .state
+                .add_local_image_asset("/tmp/notatus-test.png", 100, 100)
+                .unwrap();
+            for x in [10.0, 40.0] {
+                let bbox = notatus_core::BoundingBox::from_xywh(x, 10.0, 20.0, 20.0).unwrap();
+                notatus
+                    .state
+                    .add_human_bbox(asset, label, bbox, None)
+                    .unwrap();
+            }
+            label
+        })
+    }
+
+    fn open(
+        window: AnyWindowHandle,
+        view: &Entity<NotatusWindow>,
+        label: LabelId,
+        opener: fn(gpui::WeakEntity<NotatusWindow>, LabelId, &mut Window, &mut App),
+        cx: &mut TestAppContext,
+    ) {
+        let view = view.downgrade();
+        cx.update_window(window, |_, window, cx| opener(view, label, window, cx))
+            .unwrap();
+        cx.run_until_parked();
+        assert!(has_dialog(window, cx));
+    }
+
+    #[gpui::test]
+    fn enter_keeps_a_label_that_is_in_use(cx: &mut TestAppContext) {
+        let (window, view) = open_test_window(cx);
+        let label = seed_used_label(&view, cx);
+        open(window.into(), &view, label, remove_label_or_confirm, cx);
+
+        press_keys(window.into(), "enter", cx);
+
+        assert!(!has_dialog(window.into(), cx));
+        assert_eq!(label_names(&view, cx), ["Car"]);
+    }
+
+    #[gpui::test]
+    fn removing_a_label_in_use_is_one_tab_away(cx: &mut TestAppContext) {
+        let (window, view) = open_test_window(cx);
+        let label = seed_used_label(&view, cx);
+        open(window.into(), &view, label, remove_label_or_confirm, cx);
+
+        press_keys(window.into(), "tab enter", cx);
+
+        assert!(!has_dialog(window.into(), cx));
+        assert!(label_names(&view, cx).is_empty());
+    }
+
+    #[gpui::test]
+    fn escape_keeps_a_label_that_is_in_use(cx: &mut TestAppContext) {
+        let (window, view) = open_test_window(cx);
+        let label = seed_used_label(&view, cx);
+        open(window.into(), &view, label, remove_label_or_confirm, cx);
+
+        press_keys(window.into(), "escape", cx);
+
+        assert!(!has_dialog(window.into(), cx));
+        assert_eq!(label_names(&view, cx), ["Car"]);
+    }
+
+    #[gpui::test]
+    fn a_label_is_renamed_from_the_keyboard(cx: &mut TestAppContext) {
+        let (window, view) = open_test_window(cx);
+        let label = seed_used_label(&view, cx);
+        open(window.into(), &view, label, open_label_rename_dialog, cx);
+
+        press_keys(window.into(), "secondary-a", cx);
+        cx.simulate_input(window.into(), "Truck");
+        press_keys(window.into(), "enter", cx);
+
+        assert!(!has_dialog(window.into(), cx));
+        assert_eq!(label_names(&view, cx), ["Truck"]);
+    }
+
+    #[gpui::test]
+    fn escape_closes_the_rename_dialog(cx: &mut TestAppContext) {
+        let (window, view) = open_test_window(cx);
+        let label = seed_used_label(&view, cx);
+        open(window.into(), &view, label, open_label_rename_dialog, cx);
+
+        press_keys(window.into(), "escape", cx);
+
+        assert!(!has_dialog(window.into(), cx));
+        assert_eq!(label_names(&view, cx), ["Car"]);
+    }
+
+    #[gpui::test]
+    fn escape_closes_the_color_dialog(cx: &mut TestAppContext) {
+        let (window, view) = open_test_window(cx);
+        let label = seed_used_label(&view, cx);
+        open(window.into(), &view, label, open_label_color_dialog, cx);
+
+        press_keys(window.into(), "escape", cx);
+
+        assert!(!has_dialog(window.into(), cx));
+    }
+
+    #[gpui::test]
+    fn enter_opens_the_color_picker(cx: &mut TestAppContext) {
+        let (window, view) = open_test_window(cx);
+        let label = seed_used_label(&view, cx);
+        open(window.into(), &view, label, open_label_color_dialog, cx);
+
+        // The picker is the dialog's one control, and focus starts on it.
+        press_keys(window.into(), "enter", cx);
+
+        assert!(has_dialog(window.into(), cx));
+        view.read_with(cx, |notatus, cx| {
+            assert!(notatus.label_color_picker.read(cx).is_open())
         });
     }
 }

@@ -1,7 +1,7 @@
 //! The main window driven end to end: export, keyboard, palette, autosave,
 //! drawing, labels, and review.
 
-use super::support::open_test_window;
+use super::support::{open_test_window, press_keys};
 use crate::app::actions::ToggleSecondCheck;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::{LeftDock, NotatusWindow};
@@ -267,15 +267,14 @@ fn command_palette_runs_the_confirmed_command(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
 
-    cx.simulate_keystrokes(window, "secondary-k");
+    press_keys(window, "secondary-k", cx);
     let open = cx
         .update_window(window, |_, window, cx| window.has_active_dialog(cx))
         .unwrap();
     assert!(open);
 
     cx.simulate_input(window, "polygon tool");
-    cx.simulate_keystrokes(window, "enter");
-    cx.run_until_parked();
+    press_keys(window, "enter", cx);
 
     view.update(cx, |notatus, _| {
         assert_eq!(notatus.state.active_tool(), AnnotationTool::DrawPolygon);
@@ -286,7 +285,7 @@ fn command_palette_runs_the_confirmed_command(cx: &mut TestAppContext) {
     assert!(!open);
 
     // Focus returns to the window, so bare-key shortcuts work again.
-    cx.simulate_keystrokes(window, "v");
+    press_keys(window, "v", cx);
     view.update(cx, |notatus, _| {
         assert_eq!(notatus.state.active_tool(), AnnotationTool::Select);
     });
@@ -864,4 +863,49 @@ fn tab_reaches_controls_and_arrows_step_through_annotations(cx: &mut TestAppCont
 
     cx.simulate_keystrokes(window.into(), "escape");
     assert!(canvas_focused(cx), "Escape comes back");
+}
+
+fn has_dialog(window: gpui::AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    cx.update_window(window, |_, window, cx| window.has_active_dialog(cx))
+        .unwrap()
+}
+
+#[gpui::test]
+fn escape_closes_the_command_palette_and_keys_work_again(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    let window: gpui::AnyWindowHandle = window.into();
+    view.update(cx, |notatus, _| {
+        seed_three_media(notatus);
+    });
+    cx.run_until_parked();
+
+    press_keys(window, "secondary-k", cx);
+    assert!(has_dialog(window, cx));
+    press_keys(window, "escape", cx);
+    assert!(!has_dialog(window, cx));
+
+    press_keys(window, "p", cx);
+    view.read_with(cx, |notatus, _| {
+        assert_eq!(notatus.state.active_tool(), AnnotationTool::DrawPolygon);
+    });
+}
+
+#[gpui::test]
+fn escape_closes_the_shortcuts_list_and_keys_work_again(cx: &mut TestAppContext) {
+    let (window, view) = open_test_window(cx);
+    let window: gpui::AnyWindowHandle = window.into();
+    view.update(cx, |notatus, _| {
+        seed_three_media(notatus);
+    });
+    cx.run_until_parked();
+
+    press_keys(window, "?", cx);
+    assert!(has_dialog(window, cx));
+    press_keys(window, "escape", cx);
+    assert!(!has_dialog(window, cx));
+
+    press_keys(window, "p", cx);
+    view.read_with(cx, |notatus, _| {
+        assert_eq!(notatus.state.active_tool(), AnnotationTool::DrawPolygon);
+    });
 }
