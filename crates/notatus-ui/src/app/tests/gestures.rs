@@ -595,3 +595,75 @@ fn a_small_box_can_be_moved_by_its_middle(cx: &mut TestAppContext) {
     canvas.drag_on_large((1260.0, 1160.0), (1360.0, 1260.0));
     canvas.assert_box((1200.0, 1100.0, 160.0, 160.0), "resized");
 }
+
+/// Opens the polygon tool on an image that already has one box, with three
+/// points placed.
+fn open_with_half_a_polygon(cx: &mut TestAppContext) -> Canvas {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let inside = canvas.screen((90.0, 90.0));
+    canvas.drag_and_release(MouseButton::Left, (70.0, 70.0), (90.0, 90.0), inside);
+    canvas.view.update(&mut canvas.cx, |notatus, cx| {
+        notatus.set_canvas_tool(AnnotationTool::DrawPolygon, cx);
+    });
+    canvas.cx.run_until_parked();
+    for point in [(20.0, 20.0), (60.0, 20.0), (60.0, 60.0)] {
+        canvas.click(point);
+    }
+    assert_eq!(canvas.points(), 3);
+    canvas
+}
+
+impl Canvas {
+    /// Points placed in the polygon being drawn.
+    fn points(&mut self) -> usize {
+        self.view.update(&mut self.cx, |notatus, _| {
+            notatus.tools.polygon_point_count()
+        })
+    }
+
+    fn press(&mut self, keys: &str) {
+        self.cx.simulate_keystrokes(keys);
+        self.cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn undo_takes_back_one_polygon_point_and_nothing_else(cx: &mut TestAppContext) {
+    let mut canvas = open_with_half_a_polygon(cx);
+
+    canvas.press("secondary-z");
+    assert_eq!(canvas.points(), 2);
+    assert_eq!(canvas.boxes().len(), 1, "the earlier box stays");
+
+    canvas.press("secondary-z secondary-shift-z");
+    assert_eq!(canvas.points(), 2, "redo puts the point back");
+
+    canvas.press("secondary-shift-z secondary-shift-z");
+    assert_eq!(canvas.points(), 3, "and stops at the last one placed");
+
+    // Once every point is gone, undo goes on to what came before.
+    canvas.press("secondary-z secondary-z secondary-z");
+    assert!(!canvas.is_drawing_polygon());
+    assert_eq!(canvas.boxes().len(), 1);
+    canvas.press("secondary-z");
+    assert!(canvas.boxes().is_empty());
+}
+
+#[gpui::test]
+fn undo_while_dragging_out_a_box_only_drops_that_box(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open(cx, AnnotationTool::DrawBox);
+    let inside = canvas.screen((90.0, 90.0));
+    canvas.drag_and_release(MouseButton::Left, (70.0, 70.0), (90.0, 90.0), inside);
+    let (from, to) = (canvas.screen((10.0, 10.0)), canvas.screen((40.0, 40.0)));
+    let none = Modifiers::none();
+    canvas.cx.simulate_mouse_down(from, MouseButton::Left, none);
+    canvas.cx.simulate_mouse_move(to, MouseButton::Left, none);
+
+    canvas.press("secondary-z");
+    canvas.cx.simulate_mouse_up(to, MouseButton::Left, none);
+    canvas.cx.run_until_parked();
+
+    let boxes = canvas.boxes();
+    assert_eq!(boxes.len(), 1);
+    assert!(boxes[0].x > 60.0, "the finished one stays: {boxes:?}");
+}

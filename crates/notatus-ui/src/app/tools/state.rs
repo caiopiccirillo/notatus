@@ -11,6 +11,8 @@ pub(in crate::app) struct DrawingState {
 #[derive(Clone, Debug, Default)]
 pub(in crate::app) struct PolygonDrawingState {
     pub(in crate::app) points: Vec<(f64, f64)>,
+    /// Points taken back, the latest last, until another is placed.
+    undone: Vec<(f64, f64)>,
     pub(in crate::app) current_image_pos: Option<(f64, f64)>,
 }
 
@@ -164,13 +166,29 @@ impl ToolInteractionState {
 
     /// Removes the most recent polygon vertex, abandoning the polygon when
     /// none remain.
-    pub(in crate::app) fn remove_last_polygon_point(&mut self) {
+    pub(in crate::app) fn undo_polygon_point(&mut self) {
         if let Some(polygon) = &mut self.draw_polygon {
-            polygon.points.pop();
+            polygon.undone.extend(polygon.points.pop());
             if polygon.points.is_empty() {
                 self.draw_polygon = None;
             }
         }
+    }
+
+    /// Puts back the last point taken back, if there is one.
+    pub(in crate::app) fn redo_polygon_point(&mut self) -> bool {
+        let Some(polygon) = &mut self.draw_polygon else {
+            return false;
+        };
+        let point = polygon.undone.pop();
+        polygon.points.extend(point);
+        point.is_some()
+    }
+
+    pub(in crate::app) fn can_redo_polygon_point(&self) -> bool {
+        self.draw_polygon
+            .as_ref()
+            .is_some_and(|polygon| !polygon.undone.is_empty())
     }
 
     pub(in crate::app) fn begin_draw_box(&mut self, image_pos: (f64, f64)) {
@@ -208,6 +226,7 @@ impl ToolInteractionState {
     pub(in crate::app) fn add_polygon_point(&mut self, image_pos: (f64, f64)) {
         let drawing = self.draw_polygon.get_or_insert_with(Default::default);
         drawing.points.push(image_pos);
+        drawing.undone.clear();
         drawing.current_image_pos = Some(image_pos);
     }
 
@@ -439,10 +458,10 @@ mod tests {
         tools.add_polygon_point((1.0, 1.0));
         tools.add_polygon_point((5.0, 1.0));
 
-        tools.remove_last_polygon_point();
+        tools.undo_polygon_point();
         assert_eq!(tools.polygon_point_count(), 1);
 
-        tools.remove_last_polygon_point();
+        tools.undo_polygon_point();
         assert!(tools.draw_polygon.is_none());
     }
 

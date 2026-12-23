@@ -219,7 +219,8 @@ live in the app layer, and completed changes go through `UiState`.
   neither draw a box nor change one. The middle of a box always moves it, even
   when it is smaller than its resize handles.
 - Polygon (P) adds a point per click. Enter, a click on the first point, or a
-  double-click closes the shape; Backspace takes back the last point.
+  double-click closes the shape; Backspace and undo take back the last point,
+  and redo puts it back.
 - Select (V) selects, moves, and resizes without drawing, and pans on empty
   space.
 - Dragging with the middle button, or with Space held, pans in every tool.
