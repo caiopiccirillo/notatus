@@ -82,6 +82,13 @@ Build the static book:
 mdbook build docs
 ```
 
+## Continuous Integration
+
+`.github/workflows/ci.yml` runs on every pull request and every push to
+`main`: formatting and Clippy on Linux, and the tests on Linux, macOS, and
+Windows. It uses the oldest Rust version the workspace supports, so raise
+`RUSTUP_TOOLCHAIN` there together with `rust-version` in `Cargo.toml`.
+
 ## Testing Strategy
 
 - `notatus-core`: geometry and dataset validation, serialization.
