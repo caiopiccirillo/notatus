@@ -238,7 +238,9 @@ pub(super) fn reload_project(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let Ok(Some((folder, mine, asset))) = view.read_with(cx, |notatus, _| {
+    let Ok(Some((folder, mine, asset))) = view.update(cx, |notatus, _| {
+        // What is unsaved now is copied to the recovery folder.
+        notatus.autosave.may_leave_at = Some(notatus.state.revision());
         let folder = notatus.project_location.path()?.to_path_buf();
         let mine = notatus
             .state
@@ -386,6 +388,9 @@ fn apply_project_load_result(
     window: &mut gpui::AsyncWindowContext,
 ) {
     let _ = view.update_in(window, |notatus, window, cx| {
+        if result.is_ok() && notatus.edited_while_leaving() {
+            return notatus.load_again(folder, window, cx);
+        }
         let result = result.and_then(|loaded| {
             let state = UiState::from_dataset(loaded.dataset).map_err(|error| error.to_string())?;
             Ok((state, loaded.stamp, loaded.notice))
@@ -424,6 +429,19 @@ fn apply_project_load_result(
 }
 
 impl NotatusWindow {
+    /// Starts over with opening `folder`, because this project was edited
+    /// while the other one loaded. What was edited is kept first.
+    fn load_again(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        // Its suggestions are edits too, and would come between every time.
+        self.model_run = Default::default();
+        if self.autosave.changed_on_disk && self.project_location.path() == Some(&folder) {
+            let view = cx.weak_entity();
+            window.defer(cx, move |window, cx| reload_project(view, window, cx));
+        } else {
+            self.leave(Leave::OpenRecent(folder), window, cx);
+        }
+    }
+
     /// Shows `asset` again after a reload, if the project still has it.
     fn return_to_media(&mut self, asset: Option<AssetId>, cx: &mut Context<Self>) {
         if let Some(asset) = asset.filter(|id| self.state.dataset().asset_by_id(*id).is_some()) {

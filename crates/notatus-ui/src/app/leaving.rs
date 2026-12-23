@@ -72,6 +72,7 @@ impl NotatusWindow {
         if leave == Leave::Close {
             return self.close_window(cx);
         }
+        self.autosave.may_leave_at = Some(self.state.revision());
         let view = cx.weak_entity();
         let handle = self.window_handle;
         // These update this view, so wait for this update to end.

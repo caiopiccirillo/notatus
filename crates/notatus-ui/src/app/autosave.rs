@@ -43,6 +43,9 @@ pub(super) struct AutosaveState {
     /// Someone else changed the project files. Saving is paused until the
     /// person picks a version; see `disk_changes.rs`.
     pub(super) changed_on_disk: bool,
+    /// The revision the project may be left at: what is unsaved in it was
+    /// given up. Edits made since then still have to be asked about.
+    pub(super) may_leave_at: Option<u64>,
     /// Closing may go ahead without saving: everything is saved or the
     /// person chose to discard what is not.
     close_confirmed: bool,
@@ -254,6 +257,12 @@ impl NotatusWindow {
     /// Whether leaving the project now would lose changes or cut off a save.
     pub(super) fn has_pending_work(&self) -> bool {
         self.state.is_dirty() || self.autosave.saving
+    }
+
+    /// Whether something was edited since it was settled that the project may
+    /// be left, as opening another one takes a moment.
+    pub(super) fn edited_while_leaving(&self) -> bool {
+        self.has_pending_work() && self.autosave.may_leave_at != Some(self.state.revision())
     }
 
     /// Saves pending changes, then goes on to `leave`.

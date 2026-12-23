@@ -1,0 +1,93 @@
+//! Work under way while another project replaces the open one.
+
+use super::support::open_test_window;
+use crate::app::leaving::Leave;
+use crate::app::project_session::ProjectLocation;
+use crate::app::window::NotatusWindow;
+use gpui::prelude::*;
+use gpui::{Entity, TestAppContext, WindowHandle};
+use gpui_component::{Root, WindowExt as _};
+use notatus_storage::{LocalProjectStore, ProjectStore as _};
+use std::path::Path;
+
+fn labels_in(folder: &Path) -> Vec<String> {
+    let dataset = LocalProjectStore::new(folder).load_dataset().unwrap();
+    dataset.labels.into_iter().map(|label| label.name).collect()
+}
+
+/// Opens a window on a saved project "mine" in `mine`, with another project
+/// named "other" waiting in `other`.
+fn open_beside_another(
+    mine: &Path,
+    other: &Path,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<Root>, Entity<NotatusWindow>) {
+    LocalProjectStore::new(other).initialize("other").unwrap();
+    let (window, view) = open_test_window(cx);
+    view.update(cx, |notatus, cx| {
+        notatus.project_location = ProjectLocation::local(mine);
+        notatus.state.rename_project("mine").unwrap();
+        notatus.save_now(cx);
+    });
+    cx.run_until_parked();
+    (window, view)
+}
+
+/// Starts opening the project in `folder`, runs `meanwhile` before it has
+/// loaded, and waits until everything settles.
+fn open_and_meanwhile(
+    window: WindowHandle<Root>,
+    view: &Entity<NotatusWindow>,
+    folder: &Path,
+    cx: &mut TestAppContext,
+    meanwhile: impl FnOnce(&mut NotatusWindow, &mut gpui::Context<NotatusWindow>),
+) {
+    cx.update_window(window.into(), |_, window, cx| {
+        view.update(cx, |notatus, cx| {
+            notatus.leave(Leave::OpenRecent(folder.to_path_buf()), window, cx);
+        });
+    })
+    .unwrap();
+    view.update(cx, |notatus, cx| {
+        assert_eq!(project_name(notatus), "mine");
+        meanwhile(notatus, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
+fn project_name(notatus: &NotatusWindow) -> &str {
+    &notatus.state.dataset().manifest.project.name
+}
+
+#[gpui::test]
+fn edits_made_while_another_project_opens_are_saved(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mine, other) = (dir.path().join("mine"), dir.path().join("other"));
+    let (window, view) = open_beside_another(&mine, &other, cx);
+
+    open_and_meanwhile(window, &view, &other, cx, |notatus, _| {
+        notatus.state.add_label("late");
+    });
+
+    assert_eq!(labels_in(&mine), ["late"]);
+    view.read_with(cx, |notatus, _| assert_eq!(project_name(notatus), "other"));
+}
+
+#[gpui::test]
+fn edits_to_an_unsaved_project_while_another_opens_ask_again(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mine, other) = (dir.path().join("mine"), dir.path().join("other"));
+    let (window, view) = open_beside_another(&mine, &other, cx);
+
+    open_and_meanwhile(window, &view, &other, cx, |notatus, _| {
+        notatus.project_location = ProjectLocation::Unsaved;
+        notatus.state.add_label("late");
+    });
+
+    view.read_with(cx, |notatus, _| assert_eq!(project_name(notatus), "mine"));
+    let asked = cx
+        .update_window(window.into(), |_, window, cx| window.has_active_dialog(cx))
+        .unwrap();
+    assert!(asked);
+}
