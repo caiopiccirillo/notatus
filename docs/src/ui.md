@@ -215,7 +215,9 @@ the keys bound to each command's action. Tool metadata and interaction state
 live in the app layer, and completed changes go through `UiState`.
 
 - Box (B) draws on empty space and moves or resizes existing boxes; Alt always
-  draws. Drags shorter than four screen pixels are treated as clicks.
+  draws. Drags shorter than four screen pixels are treated as clicks, which
+  neither draw a box nor change one. The middle of a box always moves it, even
+  when it is smaller than its resize handles.
 - Polygon (P) adds a point per click. Enter, a click on the first point, or a
   double-click closes the shape; Backspace takes back the last point.
 - Select (V) selects, moves, and resizes without drawing, and pans on empty

@@ -493,3 +493,105 @@ fn the_zoom_level_does_not_wait_for_a_frame(cx: &mut TestAppContext) {
     });
     assert!(after.abs_diff(before * 2) <= 1, "{before} then {after}");
 }
+
+impl Canvas {
+    /// Adds a 4000 pixel image, shrunk to about a quarter to fit, with one
+    /// selected box on it. Positions passed to `at` are its own pixels.
+    fn open_large_with_box(cx: &mut TestAppContext, bbox: (f64, f64, f64, f64)) -> Self {
+        let mut canvas = Self::open(cx, AnnotationTool::DrawBox);
+        canvas.view.update(&mut canvas.cx, |notatus, cx| {
+            let label = notatus.state.selected_label().unwrap();
+            let asset = notatus
+                .state
+                .add_local_image_asset("/tmp/notatus-large.png", 4000, 4000)
+                .unwrap();
+            notatus.state.select_asset(asset).unwrap();
+            let (x, y, w, h) = bbox;
+            let bbox = BoundingBox::from_xywh(x, y, w, h).unwrap();
+            let id = notatus
+                .state
+                .add_human_bbox(asset, label, bbox, None)
+                .unwrap();
+            notatus.state.select_annotation(Some(id)).unwrap();
+            cx.notify();
+        });
+        canvas.cx.run_until_parked();
+        canvas
+    }
+
+    fn at(&mut self, (x, y): (f64, f64)) -> gpui::Point<Pixels> {
+        self.screen((x / 40.0, y / 40.0))
+    }
+
+    fn drag_on_large(&mut self, from: (f64, f64), to: (f64, f64)) {
+        let (from, to) = (self.at(from), self.at(to));
+        let (left, none) = (MouseButton::Left, Modifiers::none());
+        self.cx.simulate_mouse_move(from, None, none);
+        self.cx.simulate_mouse_down(from, left, none);
+        self.cx.simulate_mouse_move(to, left, none);
+        self.cx.simulate_mouse_up(to, left, none);
+        self.cx.run_until_parked();
+    }
+
+    /// Asserts the only box is within a pixel of `expected`.
+    fn assert_box(&mut self, expected: (f64, f64, f64, f64), when: &str) {
+        let bbox = self.boxes()[0];
+        let (x, y, w, h) = expected;
+        let off = [bbox.x - x, bbox.y - y, bbox.width - w, bbox.height - h];
+        assert!(off.iter().all(|off| off.abs() < 1.0), "{when}: {bbox:?}");
+    }
+}
+
+#[gpui::test]
+fn a_dragged_edge_keeps_its_distance_from_the_pointer(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open_large_with_box(cx, (1000.0, 1000.0, 1500.0, 1500.0));
+
+    // Grabbed 20 pixels inside the left edge, moved 200 to the left.
+    canvas.drag_on_large((1020.0, 1700.0), (820.0, 1700.0));
+
+    canvas.assert_box((800.0, 1000.0, 1700.0, 1500.0), "left edge");
+}
+
+#[gpui::test]
+fn an_edge_grabbed_from_outside_reaches_the_image_border(cx: &mut TestAppContext) {
+    let mut canvas = Canvas::open_large_with_box(cx, (1000.0, 1000.0, 1500.0, 1500.0));
+
+    canvas.drag_on_large((985.0, 1700.0), (-100.0, 1700.0));
+
+    canvas.assert_box((0.0, 1000.0, 2500.0, 1500.0), "left edge");
+}
+
+#[gpui::test]
+fn clicking_a_selected_box_does_not_change_it(cx: &mut TestAppContext) {
+    let start = (1000.0, 1000.0, 1500.0, 1500.0);
+    let mut canvas = Canvas::open_large_with_box(cx, start);
+    let before = canvas.boxes();
+    let revision = canvas
+        .view
+        .update(&mut canvas.cx, |notatus, _| notatus.state.revision());
+
+    // Just inside the left edge, on a corner, and in the middle, each with
+    // the wobble of a real click.
+    for at in [(1020.0, 1700.0), (1005.0, 1005.0), (1700.0, 1700.0)] {
+        canvas.drag_on_large(at, at);
+        canvas.drag_on_large(at, (at.0 + 8.0, at.1 + 8.0));
+    }
+
+    assert_eq!(canvas.boxes(), before);
+    canvas.view.update(&mut canvas.cx, |notatus, _| {
+        assert_eq!(notatus.state.revision(), revision, "nothing to undo");
+    });
+}
+
+#[gpui::test]
+fn a_small_box_can_be_moved_by_its_middle(cx: &mut TestAppContext) {
+    // About 14 screen pixels: smaller than its resize handles.
+    let mut canvas = Canvas::open_large_with_box(cx, (1000.0, 1000.0, 60.0, 60.0));
+
+    canvas.drag_on_large((1030.0, 1030.0), (1230.0, 1130.0));
+    canvas.assert_box((1200.0, 1100.0, 60.0, 60.0), "moved");
+
+    // Its corners still resize it.
+    canvas.drag_on_large((1260.0, 1160.0), (1360.0, 1260.0));
+    canvas.assert_box((1200.0, 1100.0, 160.0, 160.0), "resized");
+}

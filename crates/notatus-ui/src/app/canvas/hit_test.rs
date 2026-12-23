@@ -88,13 +88,25 @@ fn hit_test_bbox_handle(
     img_bounds: Bounds<Pixels>,
     asset: &AssetRecord,
 ) -> Option<crate::app::tools::ResizeHandle> {
+    // On a small box the handles would cover all of it, leaving nothing to
+    // move it by, so its middle never counts as a handle.
+    let in_middle =
+        |at: f64, start: f64, length: f64| (at - start - length / 2.0).abs() < length / 4.0;
+    if in_middle(image_pos.0, bbox.x, bbox.width) && in_middle(image_pos.1, bbox.y, bbox.height) {
+        return None;
+    }
+
     let image_radius_x = pixel_radius_to_image_x(HANDLE_HIT_RADIUS_PX, img_bounds, asset);
     let image_radius_y = pixel_radius_to_image_y(HANDLE_HIT_RADIUS_PX, img_bounds, asset);
 
-    for (handle, point) in bbox_handle_points(bbox) {
-        if point_near(image_pos, point, image_radius_x, image_radius_y) {
-            return Some(handle);
-        }
+    // The nearest, as those of a small box overlap.
+    let distance = |(x, y): (f64, f64)| (image_pos.0 - x).hypot(image_pos.1 - y);
+    let nearest = bbox_handle_points(bbox)
+        .into_iter()
+        .filter(|(_, point)| point_near(image_pos, *point, image_radius_x, image_radius_y))
+        .min_by(|(_, a), (_, b)| distance(*a).total_cmp(&distance(*b)));
+    if let Some((handle, _)) = nearest {
+        return Some(handle);
     }
 
     let edge_radius_x = pixel_radius_to_image_x(EDGE_HIT_RADIUS_PX, img_bounds, asset);

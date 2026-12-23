@@ -1,5 +1,7 @@
 use super::hit_test::{BboxHitTarget, hit_test_bbox_edit_target};
-use super::layout::{image_point_to_screen, screen_to_image};
+use super::layout::{
+    clamp_to_image, image_point_to_screen, screen_to_image, screen_to_image_plane,
+};
 use super::overlay::AnnotationOverlay;
 use crate::AnnotationTool;
 use crate::app::SharedImageLayout;
@@ -94,7 +96,9 @@ fn attach_draw_box_interactions(
                         let Some(asset) = notatus.selected_asset() else {
                             return;
                         };
-                        let image_pos = screen_to_image(layout.image_bounds, event.position, asset);
+                        let image_pos =
+                            screen_to_image_plane(layout.image_bounds, event.position, asset);
+                        let drawn_from = clamp_to_image(image_pos, asset);
                         let target = (!event.modifiers.alt)
                             .then(|| {
                                 hit_test_bbox_edit_target(
@@ -117,7 +121,7 @@ fn attach_draw_box_interactions(
                                 if notatus.state.selected_annotation().is_some() {
                                     notatus.select_annotation(None, cx);
                                 }
-                                notatus.tools.begin_draw_box(image_pos);
+                                notatus.tools.begin_draw_box(drawn_from);
                             }
                         }
                         cx.notify();
@@ -132,9 +136,12 @@ fn attach_draw_box_interactions(
                     let Some(asset) = notatus.selected_asset().cloned() else {
                         return;
                     };
-                    let image_pos = screen_to_image(layout.image_bounds, event.position, &asset);
+                    let image_pos =
+                        screen_to_image_plane(layout.image_bounds, event.position, &asset);
                     if notatus.tools.draw_box.is_some() {
-                        notatus.tools.update_draw_box(image_pos);
+                        notatus
+                            .tools
+                            .update_draw_box(clamp_to_image(image_pos, &asset));
                         cx.notify();
                     } else if let Some((annotation_id, bbox)) =
                         notatus.tools.update_bbox_edit(image_pos, &asset)
@@ -161,8 +168,8 @@ fn attach_draw_box_interactions(
         .on_mouse_up_out(gpui::MouseButton::Left, up_outside)
 }
 
-/// Ends a gesture given the release point in image coordinates, if the
-/// pointer was over a laid-out image.
+/// Ends a gesture given the release point in image coordinates, which may be
+/// past the image's edges, if there is a laid-out image.
 type FinishGesture = fn(&mut NotatusWindow, Option<(f64, f64)>, &mut Context<NotatusWindow>);
 
 /// A release listener that finishes the current gesture at the release
@@ -177,17 +184,16 @@ fn release_handler(
     move |event, _, cx| {
         let layout = *shared_image_layout.borrow();
         let _ = view.update(cx, |notatus, cx| {
-            let image_pos = layout
-                .zip(notatus.selected_asset())
-                .map(|(layout, asset)| screen_to_image(layout.image_bounds, event.position, asset));
+            let image_pos = layout.zip(notatus.selected_asset()).map(|(layout, asset)| {
+                screen_to_image_plane(layout.image_bounds, event.position, asset)
+            });
             finish(notatus, image_pos, cx);
         });
     }
 }
 
 /// Ends a box-tool gesture: commits the box being drawn, or ends a move or
-/// resize. `image_pos` is where the button was released, clamped to the
-/// image.
+/// resize. `image_pos` is where the button was released.
 fn finish_box_gesture(
     notatus: &mut NotatusWindow,
     image_pos: Option<(f64, f64)>,
@@ -200,7 +206,8 @@ fn finish_box_gesture(
     if notatus.tools.draw_box.is_none() {
         return;
     }
-    if let Some(image_pos) = image_pos {
+    if let Some((image_pos, asset)) = image_pos.zip(notatus.selected_asset()) {
+        let image_pos = clamp_to_image(image_pos, asset);
         notatus.tools.update_draw_box(image_pos);
     }
     if let Some(completion) = notatus.tools.finish_draw_box(min_box_extent(notatus))
@@ -225,13 +232,19 @@ fn finish_box_gesture(
     cx.notify();
 }
 
-/// Smallest box side, in screen pixels, that counts as a drag. Anything
-/// smaller is a click with a little hand movement, not a box.
-const MIN_BOX_SCREEN_PX: f64 = 4.0;
+/// How far the pointer goes, in screen pixels, before a press is a drag.
+/// Anything shorter is a click with a little hand movement: it draws no box
+/// and changes none.
+const DRAG_SCREEN_PX: f64 = 4.0;
 
-/// [`MIN_BOX_SCREEN_PX`] in image pixels at the current zoom, and never
-/// below one image pixel.
+/// The smallest box a drag draws, in image pixels at the current zoom, and
+/// never below one image pixel.
 fn min_box_extent(notatus: &NotatusWindow) -> f64 {
+    drag_distance(notatus).max(1.0)
+}
+
+/// [`DRAG_SCREEN_PX`] in image pixels at the current zoom.
+fn drag_distance(notatus: &NotatusWindow) -> f64 {
     let layout = *notatus.canvas_image_layout.borrow();
     layout
         .zip(notatus.selected_asset())
@@ -240,7 +253,7 @@ fn min_box_extent(notatus: &NotatusWindow) -> f64 {
             f64::from(asset.dimensions.width) / shown_width.max(1.0)
         })
         .map_or(1.0, |image_px_per_screen_px| {
-            (MIN_BOX_SCREEN_PX * image_px_per_screen_px).max(1.0)
+            DRAG_SCREEN_PX * image_px_per_screen_px
         })
 }
 
@@ -388,7 +401,7 @@ fn attach_select_interactions(
                     let _ = view_down.update(cx, |notatus, cx| {
                         if let Some(asset) = notatus.selected_asset() {
                             let image_pos =
-                                screen_to_image(layout.image_bounds, event.position, asset);
+                                screen_to_image_plane(layout.image_bounds, event.position, asset);
                             let hit_target = hit_test_bbox_edit_target(
                                 &annotations_down,
                                 image_pos,
@@ -423,7 +436,8 @@ fn attach_select_interactions(
                     let Some(asset) = notatus.selected_asset().cloned() else {
                         return;
                     };
-                    let image_pos = screen_to_image(layout.image_bounds, event.position, &asset);
+                    let image_pos =
+                        screen_to_image_plane(layout.image_bounds, event.position, &asset);
                     if let Some((annotation_id, bbox)) =
                         notatus.tools.update_bbox_edit(image_pos, &asset)
                     {
@@ -477,9 +491,10 @@ fn begin_annotation_edit(
     notatus.select_annotation(Some(annotation_id), cx);
     match bbox_for_annotation(annotations, annotation_id) {
         Some(bbox) => {
+            let distance = drag_distance(notatus);
             notatus
                 .tools
-                .begin_bbox_edit(annotation_id, mode, bbox, image_pos);
+                .begin_bbox_edit(annotation_id, mode, bbox, image_pos, distance);
             notatus.set_canvas_cursor(Some(cursor_for_edit_mode(mode)), cx);
         }
         // Polygons can be selected but not dragged yet.
