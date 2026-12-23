@@ -263,7 +263,7 @@ impl UiState {
 
     /// Makes the dataset count as unsaved whatever is undone, for one that
     /// was restored rather than opened.
-    pub(crate) fn mark_never_saved(&mut self) {
+    pub fn mark_never_saved(&mut self) {
         self.saved_revision = u64::MAX;
     }
 
