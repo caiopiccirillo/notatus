@@ -3,6 +3,7 @@
 use super::support::open_test_window;
 use crate::UiState;
 use crate::app::leaving::Leave;
+use crate::app::media_import::import_dropped;
 use crate::app::project_commands::save_project_as;
 use crate::app::project_session::ProjectLocation;
 use crate::app::window::NotatusWindow;
@@ -149,4 +150,30 @@ fn a_folder_chosen_for_one_project_never_gets_another(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     assert!(!copy.exists());
+}
+
+#[gpui::test]
+fn images_read_for_one_project_never_land_in_another(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mine, other) = (dir.path().join("mine"), dir.path().join("other"));
+    let (_, view) = open_beside_another(&mine, &other, cx);
+    let image = dir.path().join("a.png");
+    image::RgbImage::new(6, 2).save(&image).unwrap();
+    view.update(cx, |notatus, cx| {
+        let project = notatus.state.dataset().manifest.project.id;
+        import_dropped(cx.weak_entity(), project, vec![image], cx);
+    });
+
+    switch_to(&other, &view, cx);
+    cx.run_until_parked();
+
+    view.read_with(cx, |notatus, _| {
+        assert!(notatus.state.dataset().assets.is_empty());
+        assert!(
+            notatus
+                .status_message
+                .as_deref()
+                .is_some_and(|message| message.contains("nothing was imported"))
+        );
+    });
 }
