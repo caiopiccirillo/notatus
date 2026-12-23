@@ -582,3 +582,16 @@ fn clicking_a_selected_box_does_not_change_it(cx: &mut TestAppContext) {
         assert_eq!(notatus.state.revision(), revision, "nothing to undo");
     });
 }
+
+#[gpui::test]
+fn a_small_box_can_be_moved_by_its_middle(cx: &mut TestAppContext) {
+    // About 14 screen pixels: smaller than its resize handles.
+    let mut canvas = Canvas::open_large_with_box(cx, (1000.0, 1000.0, 60.0, 60.0));
+
+    canvas.drag_on_large((1030.0, 1030.0), (1230.0, 1130.0));
+    canvas.assert_box((1200.0, 1100.0, 60.0, 60.0), "moved");
+
+    // Its corners still resize it.
+    canvas.drag_on_large((1260.0, 1160.0), (1360.0, 1260.0));
+    canvas.assert_box((1200.0, 1100.0, 160.0, 160.0), "resized");
+}
