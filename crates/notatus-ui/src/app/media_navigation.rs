@@ -14,7 +14,7 @@ impl NotatusWindow {
         }
         match self.state.select_asset(asset_id) {
             Ok(()) => {
-                self.tools.fit_canvas_to_view();
+                self.tools.change_media();
                 self.canvas_image_layout.borrow_mut().take();
                 self.hovered_annotation = None;
                 self.status_message = None;
@@ -118,7 +118,7 @@ impl NotatusWindow {
         match self.state.remove_asset(asset_id) {
             Ok(removed) => {
                 self.hovered_annotation = None;
-                self.tools.fit_canvas_to_view();
+                self.tools.change_media();
                 self.status_message = Some(format!(
                     "Removed media, {} annotation{}, and {} classification{}",
                     removed.annotations,

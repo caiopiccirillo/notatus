@@ -48,7 +48,7 @@ impl NotatusWindow {
             if let Some(first) = self.state.dataset().assets.get(first_new).map(|a| a.id) {
                 let _ = self.state.select_asset(first);
             }
-            self.tools.fit_canvas_to_view();
+            self.tools.change_media();
             self.canvas_image_layout.borrow_mut().take();
             self.left_dock = LeftDock::Media;
         }

@@ -667,3 +667,14 @@ fn undo_while_dragging_out_a_box_only_drops_that_box(cx: &mut TestAppContext) {
     assert_eq!(boxes.len(), 1);
     assert!(boxes[0].x > 60.0, "the finished one stays: {boxes:?}");
 }
+
+#[gpui::test]
+fn fitting_the_view_keeps_the_polygon_being_drawn(cx: &mut TestAppContext) {
+    let mut canvas = open_with_half_a_polygon(cx);
+
+    canvas.press("f");
+    assert_eq!(canvas.points(), 3);
+
+    canvas.press("enter");
+    assert_eq!(canvas.polygons(), [3]);
+}

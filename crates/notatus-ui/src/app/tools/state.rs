@@ -131,11 +131,15 @@ pub(in crate::app) struct DrawBoxCompletion {
 }
 
 impl ToolInteractionState {
+    /// Shows the whole image, leaving any shape being drawn alone.
     pub(in crate::app) fn fit_canvas_to_view(&mut self) {
-        self.draw_box = None;
-        self.draw_polygon = None;
-        self.bbox_edit = None;
         self.pan = None;
+        self.viewport.reset();
+    }
+
+    /// Starts over for another image.
+    pub(in crate::app) fn change_media(&mut self) {
+        self.cancel_drawing();
         self.viewport.reset();
     }
 
@@ -383,7 +387,7 @@ mod tests {
     }
 
     #[test]
-    fn fit_canvas_to_view_resets_interaction_state() {
+    fn changing_media_resets_interaction_state() {
         let mut tools = ToolInteractionState::default();
         tools.begin_draw_box((10.0, 10.0));
         tools.add_polygon_point((20.0, 20.0));
@@ -397,7 +401,7 @@ mod tests {
         tools.begin_pan(gpui::point(px(10.0), px(20.0)));
         tools.viewport.zoom_by(2.0);
 
-        tools.fit_canvas_to_view();
+        tools.change_media();
 
         assert!(tools.draw_box.is_none());
         assert!(tools.draw_polygon.is_none());
