@@ -23,7 +23,9 @@ notatus-infer = { path = "crates/notatus-infer" }
 notatus-telemetry = { path = "crates/notatus-telemetry" }
 
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+# Without `float_roundtrip`, reading a coordinate can change its last digit, so
+# saving would rewrite lines nobody edited.
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "parsing", "serde", "serde-well-known"] }
 uuid = { version = "1.29.2", features = ["fast-rng", "serde", "v7"] }

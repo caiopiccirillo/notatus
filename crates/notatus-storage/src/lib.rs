@@ -623,6 +623,39 @@ mod tests {
     }
 
     #[test]
+    fn opening_and_saving_leaves_untouched_annotations_alone() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let store = LocalProjectStore::new(temp_dir.path());
+        let mut dataset = sample_dataset(&store);
+        let (asset_id, label_id) = (dataset.assets[0].id, dataset.labels[0].id);
+        for step in 1..=500 {
+            // Coordinates as the canvas computes them, with every digit used.
+            let position = f64::from(step) / 7.3;
+            dataset.add_annotation(AnnotationRecord::new_human(
+                asset_id,
+                label_id,
+                AnnotationGeometry::Bbox(
+                    BoundingBox::from_xywh(position, position / 3.7, 10.0 / 3.0, 7.1 / 1.9)
+                        .unwrap(),
+                ),
+                None,
+            ));
+        }
+        store.save_dataset(&dataset).unwrap();
+        let saved = fs::read_to_string(store.annotations_path()).unwrap();
+
+        store.save_dataset(&store.load_dataset().unwrap()).unwrap();
+
+        let saved_again = fs::read_to_string(store.annotations_path()).unwrap();
+        let rewritten = saved
+            .lines()
+            .zip(saved_again.lines())
+            .filter(|(before, after)| before != after)
+            .count();
+        assert_eq!(rewritten, 0, "lines nobody edited were rewritten");
+    }
+
+    #[test]
     fn save_leaves_no_temporary_files() {
         let temp = tempfile::tempdir().unwrap();
         let store = LocalProjectStore::new(temp.path());
