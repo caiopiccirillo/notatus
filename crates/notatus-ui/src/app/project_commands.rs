@@ -6,7 +6,7 @@ use crate::{AnnotationTool, UiState};
 use gpui::{App, Context, PathPromptOptions, SharedString, Window};
 use gpui_component::WindowExt as _;
 use gpui_component::notification::Notification;
-use notatus_core::{AssetId, Dataset};
+use notatus_core::{AssetId, Dataset, ProjectId};
 use notatus_storage::{LocalProjectStore, MANIFEST_FILE, ProjectStamp};
 use std::env;
 use std::path::{Path, PathBuf};
@@ -48,17 +48,20 @@ pub(super) fn save_project_then(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let suggested_name = view
-        .update(cx, |notatus, _| {
-            suggested_project_folder(&notatus.state.dataset().manifest.project.name)
-        })
-        .unwrap_or_else(|_| "notatus-project".to_string());
+    let Ok(project) = view.read_with(cx, |notatus, _| {
+        notatus.state.dataset().manifest.project.clone()
+    }) else {
+        return;
+    };
+    let suggested_name = suggested_project_folder(&project.name);
     let directory = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let path = cx.prompt_for_new_path(&directory, Some(&suggested_name));
 
     window
         .spawn(cx, async move |window| match path.await {
-            Ok(Ok(Some(path))) => save_current_project_to_path(view, path, leave, window).await,
+            Ok(Ok(Some(path))) => {
+                save_current_project_to_path(view, project.id, path, leave, window).await
+            }
             Ok(Ok(None)) => {
                 let _ = view.update_in(window, |notatus, _, cx| {
                     notatus.status_message = Some("Save cancelled".to_string());
@@ -238,7 +241,9 @@ pub(super) fn reload_project(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let Ok(Some((folder, mine, asset))) = view.read_with(cx, |notatus, _| {
+    let Ok(Some((folder, mine, asset))) = view.update(cx, |notatus, _| {
+        // What is unsaved now is copied to the recovery folder.
+        notatus.autosave.may_leave_at = Some(notatus.state.revision());
         let folder = notatus.project_location.path()?.to_path_buf();
         let mine = notatus
             .state
@@ -327,19 +332,31 @@ fn initialize_project_at(path: &Path) -> Result<LoadedProject, String> {
     })
 }
 
+/// Saves `project` to `path` and moves the window there, unless another
+/// project has taken its place meanwhile.
 async fn save_current_project_to_path(
     view: gpui::WeakEntity<NotatusWindow>,
+    project: ProjectId,
     path: PathBuf,
     leave: Option<Leave>,
     window: &mut gpui::AsyncWindowContext,
 ) {
-    let Ok((dataset, revision, conflict)) = view.update_in(window, |notatus, _, _| {
-        (
-            notatus.state.dataset().clone(),
-            notatus.state.revision(),
-            save_as_conflict(&path, notatus.project_location.path()),
-        )
-    }) else {
+    let Ok(Some((dataset, revision, generation, conflict))) =
+        view.update_in(window, |notatus, _, cx| {
+            if notatus.state.dataset().manifest.project.id != project {
+                notatus.status_message =
+                    Some("Nothing saved there: another project is open now".to_string());
+                cx.notify();
+                return None;
+            }
+            Some((
+                notatus.state.dataset().clone(),
+                notatus.state.revision(),
+                notatus.autosave.generation(),
+                save_as_conflict(&path, notatus.project_location.path()),
+            ))
+        })
+    else {
         return;
     };
     if let Some(conflict) = conflict {
@@ -357,6 +374,10 @@ async fn save_current_project_to_path(
 
     let _ = view.update_in(window, |notatus, window, cx| {
         match result {
+            Ok(_) if notatus.autosave.generation() != generation => {
+                notatus.remember_project(&path);
+                notatus.status_message = Some(format!("Saved a copy in {}", path.display()));
+            }
             Ok(stamp) => {
                 // A save still running for the old folder must not mark
                 // anything saved in the new one.
@@ -386,6 +407,9 @@ fn apply_project_load_result(
     window: &mut gpui::AsyncWindowContext,
 ) {
     let _ = view.update_in(window, |notatus, window, cx| {
+        if result.is_ok() && notatus.edited_while_leaving() {
+            return notatus.load_again(folder, window, cx);
+        }
         let result = result.and_then(|loaded| {
             let state = UiState::from_dataset(loaded.dataset).map_err(|error| error.to_string())?;
             Ok((state, loaded.stamp, loaded.notice))
@@ -393,6 +417,11 @@ fn apply_project_load_result(
         match result {
             Ok((mut state, stamp, notice)) => {
                 state.set_tool(AnnotationTool::DrawBox);
+                let project = state.dataset().manifest.project.id;
+                if notatus.state.dataset().manifest.project.id != project {
+                    // Its results have nowhere to go.
+                    notatus.model_run = Default::default();
+                }
                 notatus.state = state;
                 notatus.settle_disk_changes(cx);
                 notatus.autosave.reset();
@@ -424,6 +453,19 @@ fn apply_project_load_result(
 }
 
 impl NotatusWindow {
+    /// Starts over with opening `folder`, because this project was edited
+    /// while the other one loaded. What was edited is kept first.
+    fn load_again(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        // Its suggestions are edits too, and would come between every time.
+        self.model_run = Default::default();
+        if self.autosave.changed_on_disk && self.project_location.path() == Some(&folder) {
+            let view = cx.weak_entity();
+            window.defer(cx, move |window, cx| reload_project(view, window, cx));
+        } else {
+            self.leave(Leave::OpenRecent(folder), window, cx);
+        }
+    }
+
     /// Shows `asset` again after a reload, if the project still has it.
     fn return_to_media(&mut self, asset: Option<AssetId>, cx: &mut Context<Self>) {
         if let Some(asset) = asset.filter(|id| self.state.dataset().asset_by_id(*id).is_some()) {

@@ -5,7 +5,7 @@ use crate::app::window::{LeftDock, NotatusWindow};
 use gpui::prelude::*;
 use gpui::{App, AsyncApp, ExternalPaths, PathPromptOptions, SharedString, Window, div};
 use gpui_component::ActiveTheme as _;
-use notatus_core::AssetLocation;
+use notatus_core::{AssetLocation, ProjectId};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -101,10 +101,11 @@ fn pick_and_import(view: gpui::WeakEntity<NotatusWindow>, source: ImportSource, 
             .to_string(),
         );
         cx.notify();
+        notatus.state.dataset().manifest.project.id
     });
-    if picking.is_err() {
+    let Ok(project) = picking else {
         return;
-    }
+    };
 
     let paths = cx.prompt_for_paths(PathPromptOptions {
         files: matches!(source, ImportSource::Files),
@@ -117,7 +118,7 @@ fn pick_and_import(view: gpui::WeakEntity<NotatusWindow>, source: ImportSource, 
     });
 
     cx.spawn(async move |cx| match paths.await {
-        Ok(Ok(Some(paths))) => import_paths(view, paths, cx).await,
+        Ok(Ok(Some(paths))) => import_paths(view, project, paths, cx).await,
         Ok(Ok(None)) => {
             let _ = view.update(cx, |window, cx| {
                 window.status_message = Some("Media import cancelled".to_string());
@@ -140,19 +141,22 @@ fn pick_and_import(view: gpui::WeakEntity<NotatusWindow>, source: ImportSource, 
     .detach();
 }
 
-/// Imports files and folders dropped on the window.
+/// Imports files and folders dropped on the window while `project` is open.
 pub(super) fn import_dropped(
     view: gpui::WeakEntity<NotatusWindow>,
+    project: ProjectId,
     paths: Vec<PathBuf>,
     cx: &mut App,
 ) {
-    cx.spawn(async move |cx| import_paths(view, paths, cx).await)
+    cx.spawn(async move |cx| import_paths(view, project, paths, cx).await)
         .detach();
 }
 
-/// Imports image files as they are, and every image found in folders.
+/// Imports image files as they are, and every image found in folders, unless
+/// `project` was closed before they were read.
 async fn import_paths(
     view: gpui::WeakEntity<NotatusWindow>,
+    project: ProjectId,
     paths: Vec<PathBuf>,
     cx: &mut AsyncApp,
 ) {
@@ -168,7 +172,12 @@ async fn import_paths(
         })
         .await;
     let _ = view.update(cx, |window, cx| {
-        window.apply_media_import(imported);
+        if window.state.dataset().manifest.project.id == project {
+            window.apply_media_import(imported);
+        } else {
+            window.status_message =
+                Some("Another project was opened, so nothing was imported".to_string());
+        }
         cx.notify();
     });
 }

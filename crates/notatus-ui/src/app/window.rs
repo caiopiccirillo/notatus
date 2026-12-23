@@ -305,8 +305,9 @@ impl Render for NotatusWindow {
             .relative()
             .size_full()
             .bg(cx.theme().background)
-            .on_drop(cx.listener(|_, dropped: &ExternalPaths, _, cx| {
-                import_dropped(cx.weak_entity(), dropped.paths().to_vec(), cx);
+            .on_drop(cx.listener(|this, dropped: &ExternalPaths, _, cx| {
+                let project = this.state.dataset().manifest.project.id;
+                import_dropped(cx.weak_entity(), project, dropped.paths().to_vec(), cx);
             }));
         self.action_handlers(root, cx)
             .child(self.app_frame(window, cx))

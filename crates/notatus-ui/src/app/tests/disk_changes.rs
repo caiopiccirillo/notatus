@@ -3,7 +3,7 @@
 
 use super::support::open_test_window;
 use crate::app::autosave::AUTOSAVE_DELAY;
-use crate::app::project_commands::open_recent_project;
+use crate::app::project_commands::{open_recent_project, reload_project};
 use crate::app::window::NotatusWindow;
 use gpui::prelude::*;
 use gpui::{Modifiers, TestAppContext, VisualTestContext, WindowHandle};
@@ -249,4 +249,28 @@ fn autosave_resumes_when_the_files_are_put_back(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     assert_eq!(labels_in(dir.path()), ["base", "mine"]);
+}
+
+#[gpui::test]
+fn edits_made_while_the_disk_version_loads_are_kept_too(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, view) = edit_after_a_change_on_disk(dir.path(), cx);
+
+    cx.update_window(window.into(), |_, window, cx| {
+        reload_project(view.downgrade(), window, cx);
+        view.update(cx, |notatus, cx| {
+            notatus.state.add_label("late");
+            cx.notify();
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    assert_eq!(labels_shown(&view, cx), ["base", "theirs"]);
+    let copies = std::fs::read_dir(dir.path().join(RECOVERY_DIR)).unwrap();
+    let kept: Vec<_> = copies
+        .map(|copy| labels_in(&copy.unwrap().path()))
+        .collect();
+    let mine = ["base", "mine", "late"].map(String::from).to_vec();
+    assert!(kept.contains(&mine), "{kept:?}");
 }
